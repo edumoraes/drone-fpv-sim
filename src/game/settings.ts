@@ -37,6 +37,10 @@ const MIGRATIONS: ((s: Settings) => void)[] = [
       mapping.curve = { ...GAMEPAD_PRESETS[preset].curve };
     }
   },
+  // 2 → 3: câmera FPV de 25° para 30°: o drone voa mais deitado e o acelerador empurra mais para a frente.
+  (s) => {
+    if (s.camera.angleDeg === 25) s.camera.angleDeg = 30;
+  },
 ];
 
 export const SETTINGS_VERSION = MIGRATIONS.length + 1;
@@ -45,7 +49,7 @@ export const DEFAULT_SETTINGS: Settings = {
   version: SETTINGS_VERSION,
   flight: DEFAULT_FLIGHT,
   drone: { thrustToWeight: DEFAULT_PARAMS.thrustToWeight },
-  camera: { view: 'fpv', angleDeg: 25, fovDeg: 115 },
+  camera: { view: 'fpv', angleDeg: 30, fovDeg: 115 },
   input: { source: 'auto', preset: 'gamepad', mapping: GAMEPAD_PRESETS.gamepad, keyboardSensitivity: 0.8 },
   hud: { showSticks: true },
 };

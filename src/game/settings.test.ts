@@ -67,6 +67,16 @@ describe('loadSettings', () => {
     expect(loadSettings(JSON.stringify({ camera: { angleDeg: 40 } })).version).toBe(SETTINGS_VERSION);
   });
 
+  it('câmera FPV padrão a 30°, no meio das faixas de freestyle (20–35° e 30–45°)', () => {
+    expect(DEFAULT_SETTINGS.camera.angleDeg).toBe(30);
+  });
+
+  it('a câmera salva no padrão antigo (25°) passa para 30°; outro ângulo escolhido fica', () => {
+    expect(loadSettings(JSON.stringify({ version: 2, camera: { angleDeg: 25 } })).camera.angleDeg).toBe(30);
+    expect(loadSettings(JSON.stringify({ version: 2, camera: { angleDeg: 40 } })).camera.angleDeg).toBe(40);
+    expect(loadSettings(JSON.stringify({ version: SETTINGS_VERSION, camera: { angleDeg: 25 } })).camera.angleDeg).toBe(25);
+  });
+
   it('versão salva inválida não quebra o carregamento', () => {
     for (const version of [0, -3, 1.5, 999]) {
       expect(loadSettings(JSON.stringify({ version, camera: { fovDeg: 100 } })).camera.fovDeg).toBe(100);
