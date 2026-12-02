@@ -43,6 +43,7 @@ export class Game {
   private padName = '';
   private padLayout: ControllerLayout = 'unknown';
   private usingPad = false;
+  private wasCrashed = false;
 
   private accumulator = 0;
   private lastFrame = 0;
@@ -286,6 +287,8 @@ export class Game {
       if (steps === MAX_STEPS_PER_FRAME) this.accumulator = 0;
       if (this.drone.armed) this.flightTime += dt;
     }
+    if (this.drone.crashed && !this.wasCrashed) this.rumble(1, 0.6, 350);
+    this.wasCrashed = this.drone.crashed;
 
     const alpha = this.panel.isOpen ? 1 : this.accumulator / PHYSICS_DT;
     this.renderPosition.lerpVectors(this.prevPosition, this.drone.position, alpha);
@@ -315,6 +318,14 @@ export class Game {
     });
 
     this.renderer.render(this.scene, this.rig.camera);
+  }
+
+  /** Vibra o controle em uso (DualShock 4, Xbox...), se o navegador suportar. */
+  private rumble(strong: number, weak: number, ms: number): void {
+    if (!this.usingPad) return;
+    this.activePad?.vibrationActuator
+      ?.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: strong, weakMagnitude: weak })
+      .catch(() => {});
   }
 
   private statusMessage(now: number): string {
