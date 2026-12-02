@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FPV Bando: simulador de drone</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 6l20 20M26 6L6 26' stroke='%23ff6a00' stroke-width='4'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23222'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="app">
+      <div id="help" class="help">
+        <h1>FPV Bando</h1>
+        <p class="sub">Simulador de drone FPV freestyle. Física de quad 5" com rates do Betaflight.</p>
+        <div class="help-cols">
+          <div>
+            <h3>Teclado (Mode 2)</h3>
+            <table>
+              <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>acelerador (fica onde parar)</td></tr>
+              <tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>yaw</td></tr>
+              <tr><td><kbd>↑</kbd> <kbd>↓</kbd> / <kbd>I</kbd> <kbd>K</kbd></td><td>pitch</td></tr>
+              <tr><td><kbd>←</kbd> <kbd>→</kbd> / <kbd>J</kbd> <kbd>L</kbd></td><td>roll</td></tr>
+              <tr><td><kbd>X</kbd></td><td>corta o acelerador</td></tr>
+            </table>
+          </div>
+          <div>
+            <h3>Comandos</h3>
+            <table>
+              <tr><td><kbd>Espaço</kbd></td><td>armar / desarmar</td></tr>
+              <tr><td><kbd>R</kbd></td><td>recomeçar na plataforma</td></tr>
+              <tr><td><kbd>M</kbd></td><td>modo Acro ⇄ Angle</td></tr>
+              <tr><td><kbd>C</kbd></td><td>câmera FPV / perseguição / visada</td></tr>
+              <tr><td><kbd>Esc</kbd></td><td>configurações (rates, controle, câmera)</td></tr>
+              <tr><td><kbd>H</kbd> <kbd>N</kbd> <kbd>F</kbd></td><td>ajuda · som · tela cheia</td></tr>
+            </table>
+          </div>
+        </div>
+        <p>
+          <b>Rádio ou gamepad:</b> conecte via USB e mexa um stick. O jogo passa a usar o controle sozinho.
+          Gamepad: <kbd>A</kbd> arma, <kbd>B</kbd> recomeça, <kbd>Y</kbd> modo, <kbd>X</kbd> câmera, <kbd>Start</kbd> configurações.
+          Rádio: escolha a predefinição em <kbd>Esc</kbd> → Controle e use "Detectar" em cada canal.
+        </p>
+        <p class="sub">Começa em <b>Acro</b>, como um quad de verdade: o drone não nivela sozinho. Para aprender, aperte <kbd>M</kbd> (modo Angle).</p>
+        <p class="start">Aperte qualquer tecla para começar</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
