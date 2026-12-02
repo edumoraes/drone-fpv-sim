@@ -3,9 +3,12 @@ import {
   applyDeadband,
   detectMovedAxis,
   GAMEPAD_PRESETS,
+  LINEAR_CURVE,
   PadReader,
+  stickCurve,
   sticksFromPad,
   switchOn,
+  throttleCurve,
   type GamepadMapping,
   type PadSnapshot,
 } from './gamepad';
@@ -17,7 +20,9 @@ function pad(axes: number[], pressed: number[] = [], buttonCount = 18): PadSnaps
   };
 }
 
-const GP = GAMEPAD_PRESETS.gamepad;
+/** Os testes de mapeamento (qual eixo vira qual canal) usam resposta linear; as curvas têm testes próprios. */
+const linear = (m: GamepadMapping): GamepadMapping => ({ ...m, curve: { ...LINEAR_CURVE } });
+const GP = linear(GAMEPAD_PRESETS.gamepad);
 const RADIO = GAMEPAD_PRESETS.radio;
 
 describe('applyDeadband', () => {
@@ -124,8 +129,8 @@ describe('detectMovedAxis', () => {
 });
 
 describe('predefinições do DualShock 4', () => {
-  const DS4 = GAMEPAD_PRESETS.dualshock4;
-  const RAW = GAMEPAD_PRESETS.dualshock4Raw;
+  const DS4 = linear(GAMEPAD_PRESETS.dualshock4);
+  const RAW = linear(GAMEPAD_PRESETS.dualshock4Raw);
   const actionsOf = (r: PadReader, pressed: number[], axes = [0, 1, 0, 0]) => {
     r.read(pad(axes, [], 18));
     return [...r.read(pad(axes, pressed, 18)).actions];
@@ -177,5 +182,85 @@ describe('ação de menu', () => {
 
   it('rádio: nenhum botão de menu por padrão', () => {
     expect(RADIO.menu.kind).toBe('none');
+  });
+});
+
+describe('stickCurve (roll/pitch/yaw)', () => {
+  it('peso 1 e expo 0 é linear', () => {
+    for (const x of [-1, -0.3, 0, 0.5, 1]) expect(stickCurve(x, { ...LINEAR_CURVE })).toBeCloseTo(x, 9);
+  });
+
+  it('o peso limita a deflexão máxima', () => {
+    expect(stickCurve(1, { ...LINEAR_CURVE, weight: 0.7 })).toBeCloseTo(0.7, 9);
+  });
+
+  it('expo suaviza o centro sem mudar o máximo', () => {
+    const c = { ...LINEAR_CURVE, expo: 0.5 };
+    expect(stickCurve(0.3, c)).toBeLessThan(0.3);
+    expect(stickCurve(1, c)).toBeCloseTo(1, 9);
+  });
+
+  it('é simétrica', () => {
+    const c = { ...LINEAR_CURVE, weight: 0.8, expo: 0.4 };
+    expect(stickCurve(-0.6, c)).toBeCloseTo(-stickCurve(0.6, c), 9);
+  });
+});
+
+describe('throttleCurve (acelerador)', () => {
+  it('meio 0.5 e expo 0 é linear', () => {
+    for (const t of [0, 0.2, 0.5, 0.8, 1]) expect(throttleCurve(t, { ...LINEAR_CURVE })).toBeCloseTo(t, 9);
+  });
+
+  it('o meio do stick vira o valor configurado e os extremos continuam 0 e 1', () => {
+    const c = { ...LINEAR_CURVE, throttleMid: 0.23, throttleExpo: 0.4 };
+    expect(throttleCurve(0.5, c)).toBeCloseTo(0.23, 9);
+    expect(throttleCurve(0, c)).toBe(0);
+    expect(throttleCurve(1, c)).toBeCloseTo(1, 9);
+  });
+
+  it('expo achata a resposta em volta do meio', () => {
+    const flat = { ...LINEAR_CURVE, throttleMid: 0.23, throttleExpo: 0.5 };
+    const sharp = { ...flat, throttleExpo: 0 };
+    expect(throttleCurve(0.6, flat) - 0.23).toBeLessThan(throttleCurve(0.6, sharp) - 0.23);
+    expect(0.23 - throttleCurve(0.4, flat)).toBeLessThan(0.23 - throttleCurve(0.4, sharp));
+  });
+
+  it('é crescente em toda a faixa', () => {
+    const c = { ...LINEAR_CURVE, throttleMid: 0.23, throttleExpo: 0.6 };
+    let prev = -1;
+    for (let t = 0; t <= 1.0001; t += 0.01) {
+      const v = throttleCurve(t, c);
+      expect(v).toBeGreaterThan(prev);
+      prev = v;
+    }
+  });
+});
+
+describe('curvas das predefinições', () => {
+  it('DualShock 4: stick esquerdo solto fica perto do hover (~23%), não em 50%', () => {
+    const s = sticksFromPad(pad([0, 0, 0, 0]), GAMEPAD_PRESETS.dualshock4);
+    expect(s.throttle).toBeGreaterThan(0.2);
+    expect(s.throttle).toBeLessThan(0.26);
+  });
+
+  it('DualShock 4: meio stick de roll é bem mais suave que o linear', () => {
+    const s = sticksFromPad(pad([0, 0, 0.5, 0]), GAMEPAD_PRESETS.dualshock4);
+    expect(s.roll).toBeGreaterThan(0.15);
+    expect(s.roll).toBeLessThan(0.35);
+  });
+
+  it('DualShock 4: stick todo ainda dá rotação suficiente para flip, mas abaixo do linear', () => {
+    const s = sticksFromPad(pad([0, 0, 1, 0]), GAMEPAD_PRESETS.dualshock4);
+    expect(s.roll).toBeGreaterThan(0.75);
+    expect(s.roll).toBeLessThan(1);
+  });
+
+  it('gamepad genérico usa a mesma curva suave do DualShock 4', () => {
+    expect(GAMEPAD_PRESETS.gamepad.curve).toEqual(GAMEPAD_PRESETS.dualshock4.curve);
+    expect(GAMEPAD_PRESETS.dualshock4Raw.curve).toEqual(GAMEPAD_PRESETS.dualshock4.curve);
+  });
+
+  it('rádio continua linear (o rádio tem as próprias curvas)', () => {
+    expect(GAMEPAD_PRESETS.radio.curve).toEqual(LINEAR_CURVE);
   });
 });

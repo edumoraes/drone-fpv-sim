@@ -8,6 +8,7 @@ import {
   type PresetName,
   type SwitchMap,
 } from '../input/gamepad';
+import { DEFAULT_PARAMS, hoverThrottleFor } from '../physics/drone';
 import { maxRate } from '../physics/rates';
 import type { Settings } from './settings';
 
@@ -263,6 +264,30 @@ export class SettingsPanel {
       s.input.mapping.deadband = v;
       this.changed(true);
     })));
+
+    // Curvas: ajuste fino, não mudam qual eixo/botão faz o quê (por isso não viram "Personalizado").
+    const curve = s.input.mapping.curve;
+    const pct = (v: number) => `${Math.round(v * 100)}%`;
+    const hover = hoverThrottleFor({ ...DEFAULT_PARAMS, thrustToWeight: s.drone.thrustToWeight });
+    ctl.append(
+      h('h4', {}, 'Curvas do controle (não afetam o teclado)'),
+      this.row('Sensibilidade dos sticks (peso)', this.range(0.3, 1, 0.05, curve.weight, (v) => {
+        curve.weight = v;
+        this.changed();
+      }, pct)),
+      this.row('Suavização no centro (expo)', this.range(0, 0.9, 0.05, curve.expo, (v) => {
+        curve.expo = v;
+        this.changed();
+      })),
+      this.row(`Acelerador com o stick no meio (hover ≈ ${pct(hover)})`, this.range(0.1, 0.6, 0.01, curve.throttleMid, (v) => {
+        curve.throttleMid = v;
+        this.changed();
+      }, pct)),
+      this.row('Suavização do acelerador (expo)', this.range(0, 0.9, 0.05, curve.throttleExpo, (v) => {
+        curve.throttleExpo = v;
+        this.changed();
+      })),
+    );
 
     const actTable = h('table', { class: 'grid' }, h('tr', {}, ...['Ação', 'Tipo', 'Índice', 'No controle'].map((t) => h('th', {}, t))));
     for (const a of ACTIONS) {

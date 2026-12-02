@@ -75,6 +75,7 @@ kbd {
 .panel-head h2 { margin: 0; font-size: 22px; }
 .panel-foot { display: flex; justify-content: flex-end; margin-top: 18px; }
 .panel section { margin-top: 18px; padding-top: 12px; border-top: 1px solid #262a33; }
+.panel h4 { margin: 14px 0 4px; font-size: 13px; color: #c9ced8; font-weight: 600; }
 .panel h3 { margin: 0 0 10px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 5px 0; }
 .range { display: inline-flex; align-items: center; gap: 10px; }

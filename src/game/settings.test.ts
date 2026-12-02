@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GAMEPAD_PRESETS } from '../input/gamepad';
 import { DEFAULT_SETTINGS, loadSettings, serializeSettings } from './settings';
 
 describe('loadSettings', () => {
@@ -36,6 +37,22 @@ describe('loadSettings', () => {
     const old = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
     delete old.input.mapping.menu;
     expect(loadSettings(JSON.stringify(old)).input.mapping.menu).toEqual(DEFAULT_SETTINGS.input.mapping.menu);
+  });
+
+  it('mapeamento salvo sem curva ganha a curva da própria predefinição', () => {
+    const radio = JSON.parse(JSON.stringify({ input: { preset: 'radio', mapping: GAMEPAD_PRESETS.radio } }));
+    delete radio.input.mapping.curve;
+    expect(loadSettings(JSON.stringify(radio)).input.mapping.curve).toEqual(GAMEPAD_PRESETS.radio.curve);
+
+    const ds4 = JSON.parse(JSON.stringify({ input: { preset: 'dualshock4', mapping: GAMEPAD_PRESETS.dualshock4 } }));
+    delete ds4.input.mapping.curve;
+    expect(loadSettings(JSON.stringify(ds4)).input.mapping.curve).toEqual(GAMEPAD_PRESETS.dualshock4.curve);
+  });
+
+  it('mapeamento personalizado sem curva usa a curva padrão', () => {
+    const custom = JSON.parse(JSON.stringify({ input: { preset: 'custom', mapping: GAMEPAD_PRESETS.radio } }));
+    delete custom.input.mapping.curve;
+    expect(loadSettings(JSON.stringify(custom)).input.mapping.curve).toEqual(DEFAULT_SETTINGS.input.mapping.curve);
   });
 
   it('mantém a predefinição do DualShock 4 salva', () => {

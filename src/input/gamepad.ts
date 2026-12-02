@@ -11,6 +11,26 @@ export interface SwitchMap {
   index: number;
 }
 
+/** Curvas de resposta do controle, como "weight"/"expo" nas entradas do EdgeTX. */
+export interface StickCurve {
+  /** Deflexão máxima de roll/pitch/yaw (0..1). */
+  weight: number;
+  /** Suaviza o centro de roll/pitch/yaw sem mudar o máximo (0..1). */
+  expo: number;
+  /** Acelerador com o stick no meio (0..1); 0.5 = linear. */
+  throttleMid: number;
+  /** Achata o acelerador em volta do meio (0..1). */
+  throttleExpo: number;
+}
+
+export const LINEAR_CURVE: StickCurve = { weight: 1, expo: 0, throttleMid: 0.5, throttleExpo: 0 };
+
+/**
+ * Sticks curtos de gamepad pedem menos alcance e mais expo. O acelerador tem mola e volta ao meio,
+ * então o meio vira o hover (~23% com empuxo/peso 7): soltando o stick o drone quase para no ar.
+ */
+const GAMEPAD_CURVE: StickCurve = { weight: 0.85, expo: 0.45, throttleMid: 0.23, throttleExpo: 0.4 };
+
 export interface GamepadMapping {
   throttle: AxisMap;
   yaw: AxisMap;
@@ -18,6 +38,7 @@ export interface GamepadMapping {
   roll: AxisMap;
   /** Zona morta de roll/pitch/yaw (0..1). */
   deadband: number;
+  curve: StickCurve;
   /** Botão alterna armado/desarmado; eixo (chave do rádio) arma enquanto estiver ligado. */
   arm: SwitchMap;
   reset: SwitchMap;
@@ -42,6 +63,7 @@ export const GAMEPAD_PRESETS: Record<PresetName, GamepadMapping> = {
     roll: { axis: 2, invert: false },
     pitch: { axis: 3, invert: true },
     deadband: 0.05,
+    curve: { ...GAMEPAD_CURVE },
     arm: button(0),
     reset: button(1),
     mode: button(3),
@@ -58,6 +80,7 @@ export const GAMEPAD_PRESETS: Record<PresetName, GamepadMapping> = {
     roll: { axis: 2, invert: false },
     pitch: { axis: 3, invert: true },
     deadband: 0.06,
+    curve: { ...GAMEPAD_CURVE },
     arm: button(0),
     reset: button(1),
     mode: button(3),
@@ -74,6 +97,7 @@ export const GAMEPAD_PRESETS: Record<PresetName, GamepadMapping> = {
     roll: { axis: 3, invert: false },
     pitch: { axis: 4, invert: true },
     deadband: 0.06,
+    curve: { ...GAMEPAD_CURVE },
     arm: button(0),
     reset: button(1),
     mode: button(2),
@@ -87,6 +111,7 @@ export const GAMEPAD_PRESETS: Record<PresetName, GamepadMapping> = {
     throttle: { axis: 2, invert: false },
     yaw: { axis: 3, invert: false },
     deadband: 0.01,
+    curve: { ...LINEAR_CURVE },
     arm: { kind: 'axis', index: 4 },
     reset: NONE,
     mode: NONE,
@@ -107,17 +132,31 @@ export function applyDeadband(v: number, deadband: number): number {
   return (Math.sign(v) * (Math.min(1, abs) - deadband)) / (1 - deadband);
 }
 
+const cubicExpo = (x: number, expo: number) => (1 - expo) * x + expo * x ** 3;
+
+/** Roll/pitch/yaw (-1..1) depois da zona morta. */
+export function stickCurve(x: number, c: StickCurve): number {
+  return c.weight * cubicExpo(x, c.expo);
+}
+
+/** Acelerador (0..1): o meio do stick vira throttleMid, com expo em volta dele; 0 e 1 continuam nos extremos. */
+export function throttleCurve(t: number, c: StickCurve): number {
+  const v = cubicExpo(Math.min(1, Math.max(0, t)) * 2 - 1, c.throttleExpo);
+  return v < 0 ? c.throttleMid * (1 + v) : c.throttleMid + (1 - c.throttleMid) * v;
+}
+
 function readChannel(pad: PadSnapshot, map: AxisMap): number {
   const raw = pad.axes[map.axis] ?? 0;
   return Math.max(-1, Math.min(1, map.invert ? -raw : raw));
 }
 
 export function sticksFromPad(pad: PadSnapshot, m: GamepadMapping): Sticks {
+  const attitude = (map: AxisMap) => stickCurve(applyDeadband(readChannel(pad, map), m.deadband), m.curve);
   return {
-    throttle: (readChannel(pad, m.throttle) + 1) / 2,
-    roll: applyDeadband(readChannel(pad, m.roll), m.deadband),
-    pitch: applyDeadband(readChannel(pad, m.pitch), m.deadband),
-    yaw: applyDeadband(readChannel(pad, m.yaw), m.deadband),
+    throttle: throttleCurve((readChannel(pad, m.throttle) + 1) / 2, m.curve),
+    roll: attitude(m.roll),
+    pitch: attitude(m.pitch),
+    yaw: attitude(m.yaw),
   };
 }
 

@@ -48,7 +48,15 @@ export function loadSettings(raw: string | null): Settings {
   } catch {
     saved = undefined;
   }
-  return mergeWithDefaults(DEFAULT_SETTINGS, saved);
+  const settings = mergeWithDefaults(DEFAULT_SETTINGS, saved);
+
+  // O que falta num mapeamento salvo vem da predefinição dele (ex.: o rádio continua com curva linear).
+  const { preset } = settings.input;
+  if (preset !== 'custom' && preset in GAMEPAD_PRESETS) {
+    const input = isPlainObject(saved) ? saved.input : undefined;
+    settings.input.mapping = mergeWithDefaults(GAMEPAD_PRESETS[preset], isPlainObject(input) ? input.mapping : undefined);
+  }
+  return settings;
 }
 
 export function serializeSettings(s: Settings): string {
