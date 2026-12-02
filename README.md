@@ -40,9 +40,17 @@ ou o layout bruto do kernel Linux, em que os gatilhos L2/R2 ocupam os eixos 2 e 
 personalizado nunca é sobrescrito.
 
 **Curvas do controle** (gamepad e DualShock 4; `Esc` → Controle): como o "weight"/"expo" do EdgeTX.
-Sticks de gamepad são curtos, então o padrão é peso 85% e expo 0,45 em roll/pitch/yaw (meio stick ≈ 70°/s,
-stick todo ≈ 420°/s), e o meio do stick do acelerador vale o hover (23%, com expo 0,4): soltando o stick
-o drone quase para no ar. O rádio fica linear (ele tem as próprias curvas). As curvas não afetam o teclado.
+Sticks de gamepad são curtos, então o padrão é peso 100% e expo 0,5 em roll/pitch/yaw: até 60% do curso
+o drone só muda de direção (meio stick ≈ 70°/s, 60% ≈ 105°/s), e o fim do curso vai até a rate toda
+(667°/s), então o flip sai de um movimento brusco, com um roll de 360° em ~0,55 s. O meio do stick do
+acelerador vale o hover (23%, com expo 0,4): soltando o stick o drone quase para no ar. O rádio fica
+linear (ele tem as próprias curvas). As curvas não afetam o teclado.
+
+**Como voar para a frente** (Acro, como no drone de verdade): dê um toque no pitch para inclinar o drone
+e solte o stick, porque ele fica nessa inclinação. Daí o acelerador (stick esquerdo) dá a velocidade e o
+stick direito só muda a direção. Segurar o stick direito faz o drone continuar girando (é assim que se faz
+um flip). A câmera FPV vem inclinada 30° para cima: voando com o horizonte no meio da tela, o drone está
+deitado ~30° e o acelerador empurra mais para a frente do que para cima.
 
 **Rádio RC** (EdgeTX/OpenTX como joystick USB): em `Esc` → Controle, escolha a predefinição
 "Rádio RC USB (AETR)" e use **Detectar** em cada canal (mexa o stick no sentido indicado:
@@ -61,6 +69,11 @@ O jogo usa a entrada que foi mexida por último (teclado ou controle), ou a que 
 - **Acro** (padrão): os sticks comandam velocidade angular pela curva de rates do Betaflight
   (RC Rate / Super Rate / Expo); com o stick no centro o drone mantém a atitude.
   **Angle**: auto-nivelado, inclinação máxima de 55°.
+- **Curva coordenada** (padrão ligada, `Esc` → Voo): como o "Coordinated Turn" do DJI FPV. Em voo, o
+  controlador soma um yaw em torno da vertical igual à taxa com que a trajetória faz a curva (aceleração
+  lateral do empuxo / velocidade). Inclinar com o stick direito e soltar já faz a curva, com o nariz
+  seguindo a trajetória. Some parado, voando para trás, sem empuxo e de cabeça para baixo (o flip volta
+  ao mesmo rumo). O yaw continua no stick esquerdo, como no Mode 2.
 - Colisão esfera × chão / caixas / cilindros, com restituição e atrito de Coulomb.
   Impacto acima de 7 m/s derruba o drone (crash pode ser desligado nas configurações).
 
