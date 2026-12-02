@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Site estático (build do Vite em dist/) servido por um Worker com assets, sem código de servidor.
+  "name": "drone-fpv-sim",
+  "compatibility_date": "2026-11-29",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  // O wrangler cria o registro DNS e o certificado do subdomínio na zona edumoraes.dev.br.
+  "routes": [{ "pattern": "fpv.edumoraes.dev.br", "custom_domain": true }]
+}
