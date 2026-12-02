@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAMEPAD_PRESETS } from '../input/gamepad';
-import { DEFAULT_SETTINGS, loadSettings, serializeSettings } from './settings';
+import { DEFAULT_SETTINGS, loadSettings, serializeSettings, SETTINGS_VERSION } from './settings';
 
 describe('loadSettings', () => {
   it('sem nada salvo, usa os padrões', () => {
@@ -61,6 +61,22 @@ describe('loadSettings', () => {
       const saved = { input: { preset, mapping: { ...GAMEPAD_PRESETS[preset], curve: oldCurve } } };
       expect(loadSettings(JSON.stringify(saved)).input.mapping.curve).toEqual(GAMEPAD_PRESETS[preset].curve);
     }
+  });
+
+  it('configurações salvas sem versão (de antes das migrações) passam para a versão atual', () => {
+    expect(loadSettings(JSON.stringify({ camera: { angleDeg: 40 } })).version).toBe(SETTINGS_VERSION);
+  });
+
+  it('versão salva inválida não quebra o carregamento', () => {
+    for (const version of [0, -3, 1.5, 999]) {
+      expect(loadSettings(JSON.stringify({ version, camera: { fovDeg: 100 } })).camera.fovDeg).toBe(100);
+    }
+  });
+
+  it('as migrações rodam uma vez só: a curva antiga escolhida de novo pelo jogador fica', () => {
+    const oldCurve = { weight: 0.85, expo: 0.45, throttleMid: 0.23, throttleExpo: 0.4 };
+    const saved = { version: SETTINGS_VERSION, input: { preset: 'dualshock4', mapping: { ...GAMEPAD_PRESETS.dualshock4, curve: oldCurve } } };
+    expect(loadSettings(JSON.stringify(saved)).input.mapping.curve).toEqual(oldCurve);
   });
 
   it('uma curva ajustada pelo jogador é mantida', () => {

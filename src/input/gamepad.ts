@@ -32,9 +32,6 @@ export const LINEAR_CURVE: StickCurve = { weight: 1, expo: 0, throttleMid: 0.5, 
  */
 const GAMEPAD_CURVE: StickCurve = { weight: 1, expo: 0.5, throttleMid: 0.23, throttleExpo: 0.4 };
 
-/** Curvas que já foram o padrão do gamepad: salvas assim, viram a curva atual da predefinição. */
-export const OUTDATED_GAMEPAD_CURVES: readonly StickCurve[] = [{ weight: 0.85, expo: 0.45, throttleMid: 0.23, throttleExpo: 0.4 }];
-
 export interface GamepadMapping {
   throttle: AxisMap;
   yaw: AxisMap;

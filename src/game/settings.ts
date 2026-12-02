@@ -1,10 +1,12 @@
-import { GAMEPAD_PRESETS, OUTDATED_GAMEPAD_CURVES, type GamepadMapping, type PresetName, type StickCurve } from '../input/gamepad';
+import { GAMEPAD_PRESETS, type GamepadMapping, type PresetName, type StickCurve } from '../input/gamepad';
 import { DEFAULT_FLIGHT, DEFAULT_PARAMS, type FlightSettings } from '../physics/drone';
 
 export type CameraView = 'fpv' | 'chase' | 'los';
 export type InputSource = 'auto' | 'keyboard' | 'gamepad';
 
 export interface Settings {
+  /** Versão do formato salvo: configurações mais antigas passam pelas migrações que faltam. */
+  version: number;
   flight: FlightSettings;
   drone: { thrustToWeight: number };
   camera: { view: CameraView; angleDeg: number; fovDeg: number };
@@ -17,7 +19,30 @@ export interface Settings {
   hud: { showSticks: boolean };
 }
 
+/** Curva padrão do gamepad até a versão 1: o peso 85% limitava o flip a 420°/s. */
+const GAMEPAD_CURVE_V1: StickCurve = { weight: 0.85, expo: 0.45, throttleMid: 0.23, throttleExpo: 0.4 };
+
+const sameCurve = (a: StickCurve, b: StickCurve) =>
+  a.weight === b.weight && a.expo === b.expo && a.throttleMid === b.throttleMid && a.throttleExpo === b.throttleExpo;
+
+/**
+ * MIGRATIONS[i] leva configurações salvas da versão i + 1 para a i + 2. Um valor salvo que era o padrão
+ * antigo só está lá porque era o padrão (o jogo salva tudo ao abrir), então vira o padrão novo.
+ */
+const MIGRATIONS: ((s: Settings) => void)[] = [
+  // 1 → 2: curva do gamepad com o stick todo chegando à rate máxima. Uma curva ajustada pelo jogador fica.
+  (s) => {
+    const { preset, mapping } = s.input;
+    if (preset !== 'custom' && preset in GAMEPAD_PRESETS && sameCurve(mapping.curve, GAMEPAD_CURVE_V1)) {
+      mapping.curve = { ...GAMEPAD_PRESETS[preset].curve };
+    }
+  },
+];
+
+export const SETTINGS_VERSION = MIGRATIONS.length + 1;
+
 export const DEFAULT_SETTINGS: Settings = {
+  version: SETTINGS_VERSION,
   flight: DEFAULT_FLIGHT,
   drone: { thrustToWeight: DEFAULT_PARAMS.thrustToWeight },
   camera: { view: 'fpv', angleDeg: 25, fovDeg: 115 },
@@ -55,16 +80,15 @@ export function loadSettings(raw: string | null): Settings {
   if (preset !== 'custom' && preset in GAMEPAD_PRESETS) {
     const input = isPlainObject(saved) ? saved.input : undefined;
     settings.input.mapping = mergeWithDefaults(GAMEPAD_PRESETS[preset], isPlainObject(input) ? input.mapping : undefined);
-    // Uma curva padrão antiga salva só está lá porque era o padrão: troca pela atual. Ajustes do jogador ficam.
-    if (OUTDATED_GAMEPAD_CURVES.some((c) => sameCurve(c, settings.input.mapping.curve))) {
-      settings.input.mapping.curve = { ...GAMEPAD_PRESETS[preset].curve };
-    }
   }
+
+  // Sem versão salva = versão 1 (de antes das migrações); sem nada salvo, já são os padrões atuais.
+  const version = isPlainObject(saved) ? saved.version : SETTINGS_VERSION;
+  const savedVersion = typeof version === 'number' && Number.isFinite(version) ? Math.max(1, Math.floor(version)) : 1;
+  for (let v = savedVersion; v < SETTINGS_VERSION; v++) MIGRATIONS[v - 1](settings);
+  settings.version = SETTINGS_VERSION;
   return settings;
 }
-
-const sameCurve = (a: StickCurve, b: StickCurve) =>
-  a.weight === b.weight && a.expo === b.expo && a.throttleMid === b.throttleMid && a.throttleExpo === b.throttleExpo;
 
 export function serializeSettings(s: Settings): string {
   return JSON.stringify(s);
