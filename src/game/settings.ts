@@ -1,0 +1,56 @@
+import { GAMEPAD_PRESETS, type GamepadMapping } from '../input/gamepad';
+import { DEFAULT_FLIGHT, DEFAULT_PARAMS, type FlightSettings } from '../physics/drone';
+
+export type CameraView = 'fpv' | 'chase' | 'los';
+export type InputSource = 'auto' | 'keyboard' | 'gamepad';
+
+export interface Settings {
+  flight: FlightSettings;
+  drone: { thrustToWeight: number };
+  camera: { view: CameraView; angleDeg: number; fovDeg: number };
+  input: {
+    source: InputSource;
+    preset: 'gamepad' | 'radio' | 'custom';
+    mapping: GamepadMapping;
+    keyboardSensitivity: number;
+  };
+  hud: { showSticks: boolean };
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  flight: DEFAULT_FLIGHT,
+  drone: { thrustToWeight: DEFAULT_PARAMS.thrustToWeight },
+  camera: { view: 'fpv', angleDeg: 25, fovDeg: 115 },
+  input: { source: 'auto', preset: 'gamepad', mapping: GAMEPAD_PRESETS.gamepad, keyboardSensitivity: 0.8 },
+  hud: { showSticks: true },
+};
+
+export const STORAGE_KEY = 'drone-fpv-sim:settings';
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Copia os padrões, aproveitando só os valores salvos que existem nos padrões e têm o mesmo tipo. */
+function mergeWithDefaults<T>(defaults: T, saved: unknown): T {
+  if (isPlainObject(defaults)) {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(defaults)) {
+      out[key] = mergeWithDefaults(value, isPlainObject(saved) ? saved[key] : undefined);
+    }
+    return out as T;
+  }
+  return (typeof saved === typeof defaults ? saved : defaults) as T;
+}
+
+export function loadSettings(raw: string | null): Settings {
+  let saved: unknown;
+  try {
+    saved = raw ? JSON.parse(raw) : undefined;
+  } catch {
+    saved = undefined;
+  }
+  return mergeWithDefaults(DEFAULT_SETTINGS, saved);
+}
+
+export function serializeSettings(s: Settings): string {
+  return JSON.stringify(s);
+}
