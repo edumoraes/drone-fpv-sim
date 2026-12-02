@@ -24,6 +24,11 @@ export interface FlightSettings {
   rates: { roll: RateProfile; pitch: RateProfile; yaw: RateProfile };
   /** Se false, impactos só quicam e o drone nunca cai. */
   crashes: boolean;
+  /**
+   * Curva coordenada (0..1), como o "Coordinated Turn" do DJI FPV: em voo, inclinar soma o yaw com que a
+   * trajetória faz a curva, e o nariz acompanha a curva só com o stick direito. 0 desliga.
+   */
+  coordinatedTurn: number;
 }
 
 export interface DroneParams {
@@ -92,7 +97,13 @@ export const DEFAULT_FLIGHT: FlightSettings = {
   mode: 'acro',
   rates: { roll: { ...BF_DEFAULT_RATES }, pitch: { ...BF_DEFAULT_RATES }, yaw: { ...BF_DEFAULT_RATES } },
   crashes: true,
+  coordinatedTurn: 1,
 };
+
+/** Curva coordenada: entra entre 2 e 6 m/s para a frente e some com o topo do drone a mais de ~73° da vertical. */
+const TURN_MIN_SPEED = 2;
+const TURN_FULL_SPEED = 6;
+const TURN_FULL_UPRIGHT = 0.3;
 
 const UP = new Vector3(0, 1, 0);
 const FORWARD = new Vector3(0, 0, -1);
@@ -110,6 +121,8 @@ const _tangent = new Vector3();
 const _axis = new Vector3();
 const _setpoint = new Vector3();
 const _euler = new Euler(0, 0, 0, 'YXZ');
+const _worldUp = new Vector3();
+const _qInv = new Quaternion();
 
 /**
  * Quadricóptero como corpo rígido: empuxo no eixo Y do corpo, gravidade, arrasto anisotrópico,
@@ -247,6 +260,37 @@ export class Drone {
   }
 
   private rateSetpoint(s: Sticks, out: Vector3): Vector3 {
+    this.stickSetpoint(s, out);
+    const turnRate = this.coordinatedTurnRate();
+    // A curva gira em torno da vertical do mundo, para não mexer na inclinação nem no pitch em relação ao horizonte.
+    if (turnRate !== 0) out.addScaledVector(_worldUp.copy(UP).applyQuaternion(_qInv.copy(this.orientation).invert()), turnRate);
+    return out;
+  }
+
+  /**
+   * Yaw da curva coordenada (rad/s em torno da vertical do mundo, positivo para a esquerda): a aceleração lateral
+   * do empuxo dividida pela velocidade, que é a taxa com que a trajetória faz a curva. Sem empuxo não há curva.
+   * Some parado, voando para trás e de cabeça para baixo (no meio de flips).
+   */
+  coordinatedTurnRate(): number {
+    const k = this.flight.coordinatedTurn;
+    // Copia os componentes: heading() e effectiveThrustFactor() reaproveitam o temporário _up.
+    const { x: upX, y: upY, z: upZ } = this.up(_up);
+    if (k <= 0 || upY <= 0) return 0;
+
+    const h = this.heading();
+    const speed = -this.velocity.x * Math.sin(h) - this.velocity.z * Math.cos(h);
+    const speedFade = clamp01((speed - TURN_MIN_SPEED) / (TURN_FULL_SPEED - TURN_MIN_SPEED));
+    if (speedFade === 0) return 0;
+
+    // Componente do empuxo para a direita do rumo (horizontal).
+    const sideways = upX * Math.cos(h) - upZ * Math.sin(h);
+    const lateralAccel = ((this.thrust * this.effectiveThrustFactor()) / this.params.mass) * sideways;
+    const uprightFade = clamp01(upY / TURN_FULL_UPRIGHT);
+    return (-k * speedFade * uprightFade * lateralAccel) / Math.max(speed, TURN_FULL_SPEED);
+  }
+
+  private stickSetpoint(s: Sticks, out: Vector3): Vector3 {
     const r = this.flight.rates;
     const yaw = -betaflightRate(s.yaw, r.yaw) * DEG;
     if (this.flight.mode === 'acro') {

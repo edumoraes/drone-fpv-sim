@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Quaternion, Vector3 } from 'three';
+import { Euler, Quaternion, Vector3 } from 'three';
 import { CollisionWorld } from './collision';
 import { DEFAULT_FLIGHT, DEFAULT_PARAMS, Drone, type FlightSettings, type Sticks } from './drone';
 import { maxRate } from './rates';
@@ -179,6 +179,72 @@ describe('Drone - rumo (heading)', () => {
 
   it('continua certo com o nariz apontado para cima', () => {
     expect(pose(30, 90)).toBeCloseTo(30, 6);
+  });
+});
+
+describe('Drone - curva coordenada (yaw automático ao inclinar)', () => {
+  /** Drone em voo para a frente (rumo 0), nariz 30° para baixo, inclinado `bankDeg` (direita +), a `speed` m/s. */
+  function cruising(bankDeg: number, speed: number, coordinatedTurn = 1): Drone {
+    const d = armed({ y: 5000, flight: { coordinatedTurn } });
+    d.orientation.setFromEuler(new Euler(-30 * DEG, 0, -bankDeg * DEG, 'YXZ'));
+    d.velocity.set(0, 0, -speed);
+    return d;
+  }
+  const turned = (d: Drone, seconds: number) => {
+    run(d, { throttle: d.hoverThrottle() }, seconds);
+    return d.heading() / DEG;
+  };
+
+  it('inclinado para a direita em voo, o nariz vira para a direita sem yaw no stick', () => {
+    // Empuxo do hover empurrando de lado (sen 30° = 0,5) a 15 m/s: ~0,5·g/15 ≈ 17°/s.
+    const heading = turned(cruising(30, 15), 0.5);
+    expect(heading).toBeLessThan(-5);
+    expect(heading).toBeGreaterThan(-15);
+  });
+
+  it('inclinado para a esquerda, vira para a esquerda', () => {
+    expect(turned(cruising(-30, 15), 0.5)).toBeGreaterThan(5);
+  });
+
+  it('o nariz acompanha a trajetória da curva', () => {
+    const d = cruising(40, 15);
+    run(d, { throttle: 0.4 }, 1.5);
+    const path = Math.atan2(-d.velocity.x, -d.velocity.z) / DEG;
+    expect(d.heading() / DEG).toBeLessThan(-20);
+    expect(Math.abs(d.heading() / DEG - path)).toBeLessThan(5);
+  });
+
+  it('com o acelerador cortado a trajetória não faz curva, e o nariz também não', () => {
+    const d = cruising(30, 15);
+    run(d, { throttle: 0 }, 0.5);
+    expect(Math.abs(d.heading() / DEG)).toBeLessThan(1.5);
+  });
+
+  it('desligada, o nariz não vira', () => {
+    expect(Math.abs(turned(cruising(30, 15, 0), 0.5))).toBeLessThan(0.5);
+  });
+
+  it('parado no ar, inclinar não gira o nariz', () => {
+    expect(Math.abs(turned(cruising(30, 0), 0.5))).toBeLessThan(0.5);
+  });
+
+  it('voando para trás, não mistura yaw', () => {
+    expect(Math.abs(turned(cruising(30, -10), 0.5))).toBeLessThan(0.5);
+  });
+
+  it('de cabeça para baixo (no meio de um flip), não mistura yaw', () => {
+    expect(Math.abs(turned(cruising(160, 15), 0.3))).toBeLessThan(0.5);
+  });
+
+  it('gira em torno da vertical: a inclinação em relação ao horizonte se mantém', () => {
+    const d = cruising(30, 15);
+    const before = d.up().y;
+    turned(d, 0.5);
+    expect(Math.abs(d.up().y - before)).toBeLessThan(0.01);
+  });
+
+  it('o padrão vem ligado', () => {
+    expect(DEFAULT_FLIGHT.coordinatedTurn).toBe(1);
   });
 });
 

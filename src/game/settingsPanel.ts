@@ -148,6 +148,10 @@ export class SettingsPanel {
         s.flight.mode = v;
         this.changed();
       })),
+      this.row('Curva coordenada (o nariz segue a inclinação)', this.range(0, 1, 0.1, s.flight.coordinatedTurn, (v) => {
+        s.flight.coordinatedTurn = v;
+        this.changed();
+      }, (v) => (v === 0 ? 'desligada' : `${Math.round(v * 100)}%`))),
       this.row('Crash em impactos fortes', this.checkbox(s.flight.crashes, (v) => {
         s.flight.crashes = v;
         this.changed();
