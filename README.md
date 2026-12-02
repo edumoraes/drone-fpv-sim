@@ -29,8 +29,15 @@ npm run build      # typecheck + build de produção em dist/
 | `Esc`                  | configurações                    |
 | `H` / `N` / `F`        | ajuda / som / tela cheia         |
 
-**Gamepad** (Xbox/PS, Mode 2): stick esquerdo = acelerador + yaw, direito = pitch + roll.
+**Gamepad** (Xbox e similares, Mode 2): stick esquerdo = acelerador + yaw, direito = pitch + roll.
 `A` arma, `B` recomeça, `Y` modo, `X` câmera, `Start` configurações.
+
+**DualShock 4 (PS4)**: reconhecido sozinho ao conectar (USB ou Bluetooth), com a mesma disposição Mode 2.
+`✕` arma, `○` recomeça, `△` modo, `□` câmera, `Options` configurações, e vibra ao bater.
+O acelerador fica no stick esquerdo, que volta para o meio (50%): para armar, segure-o embaixo e aperte `✕`.
+O jogo escolhe a predefinição conforme o layout que o navegador entrega: "standard" (Chrome/Chromium)
+ou o layout bruto do kernel Linux, em que os gatilhos L2/R2 ocupam os eixos 2 e 5. Um mapeamento
+personalizado nunca é sobrescrito.
 
 **Rádio RC** (EdgeTX/OpenTX como joystick USB): em `Esc` → Controle, escolha a predefinição
 "Rádio RC USB (AETR)" e use **Detectar** em cada canal (mexa o stick no sentido indicado:
@@ -58,7 +65,8 @@ Convenções: eixos do corpo +X direita, +Y topo, −Z frente; stick de pitch +1
 
 ```
 src/physics/   rates.ts (curva Betaflight), drone.ts (dinâmica + controlador), collision.ts
-src/input/     keyboard.ts (sticks virtuais), gamepad.ts (mapeamento, predefinições, detecção)
+src/input/     keyboard.ts (sticks virtuais), gamepad.ts (mapeamento, predefinições, detecção),
+               controllers.ts (identifica o controle, nomes dos botões, escolhe o controle ativo)
 src/world/     world.ts (cenário + colisores), textures.ts (texturas procedurais)
 src/game/      game.ts (loop), cameraRig.ts, droneModel.ts, hud.ts, settingsPanel.ts, settings.ts, motorSound.ts
 ```
