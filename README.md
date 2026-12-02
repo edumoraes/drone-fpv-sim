@@ -11,7 +11,11 @@ npm install
 npm run dev        # abre em http://127.0.0.1:5173
 npm test           # testes da física e do input (Vitest)
 npm run build      # typecheck + build de produção em dist/
+npm run deploy     # build + publica na Cloudflare (precisa de `npx wrangler login` uma vez)
 ```
+
+No ar em **https://fpv.edumoraes.dev.br**: um Worker da Cloudflare só com arquivos estáticos (o build em `dist/`),
+configurado em `wrangler.jsonc`. O `wrangler deploy` cria sozinho o registro DNS e o certificado do subdomínio.
 
 ## Controles
 
