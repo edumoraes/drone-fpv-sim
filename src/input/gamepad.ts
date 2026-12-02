@@ -26,10 +26,14 @@ export interface StickCurve {
 export const LINEAR_CURVE: StickCurve = { weight: 1, expo: 0, throttleMid: 0.5, throttleExpo: 0 };
 
 /**
- * Sticks curtos de gamepad pedem menos alcance e mais expo. O acelerador tem mola e volta ao meio,
- * então o meio vira o hover (~23% com empuxo/peso 7): soltando o stick o drone quase para no ar.
+ * Sticks curtos de gamepad pedem mais expo: até ~60% do curso o drone só muda de direção, e o fim do curso
+ * vai até a rate toda, para o flip sair de um movimento brusco (como no rádio). O acelerador tem mola e
+ * volta ao meio, então o meio vira o hover (~23% com empuxo/peso 7): soltando o stick o drone quase para no ar.
  */
-const GAMEPAD_CURVE: StickCurve = { weight: 0.85, expo: 0.45, throttleMid: 0.23, throttleExpo: 0.4 };
+const GAMEPAD_CURVE: StickCurve = { weight: 1, expo: 0.5, throttleMid: 0.23, throttleExpo: 0.4 };
+
+/** Curvas que já foram o padrão do gamepad: salvas assim, viram a curva atual da predefinição. */
+export const OUTDATED_GAMEPAD_CURVES: readonly StickCurve[] = [{ weight: 0.85, expo: 0.45, throttleMid: 0.23, throttleExpo: 0.4 }];
 
 export interface GamepadMapping {
   throttle: AxisMap;

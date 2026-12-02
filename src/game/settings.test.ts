@@ -55,6 +55,20 @@ describe('loadSettings', () => {
     expect(loadSettings(JSON.stringify(custom)).input.mapping.curve).toEqual(DEFAULT_SETTINGS.input.mapping.curve);
   });
 
+  it('a curva padrão antiga do gamepad (peso 85%, que limitava o flip) salva vira a curva nova', () => {
+    const oldCurve = { weight: 0.85, expo: 0.45, throttleMid: 0.23, throttleExpo: 0.4 };
+    for (const preset of ['gamepad', 'dualshock4', 'dualshock4Raw'] as const) {
+      const saved = { input: { preset, mapping: { ...GAMEPAD_PRESETS[preset], curve: oldCurve } } };
+      expect(loadSettings(JSON.stringify(saved)).input.mapping.curve).toEqual(GAMEPAD_PRESETS[preset].curve);
+    }
+  });
+
+  it('uma curva ajustada pelo jogador é mantida', () => {
+    const mine = { weight: 0.85, expo: 0.6, throttleMid: 0.23, throttleExpo: 0.4 };
+    const saved = { input: { preset: 'dualshock4', mapping: { ...GAMEPAD_PRESETS.dualshock4, curve: mine } } };
+    expect(loadSettings(JSON.stringify(saved)).input.mapping.curve).toEqual(mine);
+  });
+
   it('mantém a predefinição do DualShock 4 salva', () => {
     const s = loadSettings(JSON.stringify({ input: { preset: 'dualshock4' } }));
     expect(s.input.preset).toBe('dualshock4');

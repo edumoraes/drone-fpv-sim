@@ -12,6 +12,8 @@ import {
   type GamepadMapping,
   type PadSnapshot,
 } from './gamepad';
+import { DEFAULT_FLIGHT } from '../physics/drone';
+import { betaflightRate } from '../physics/rates';
 
 function pad(axes: number[], pressed: number[] = [], buttonCount = 18): PadSnapshot {
   return {
@@ -249,10 +251,18 @@ describe('curvas das predefinições', () => {
     expect(s.roll).toBeLessThan(0.35);
   });
 
-  it('DualShock 4: stick todo ainda dá rotação suficiente para flip, mas abaixo do linear', () => {
+  it('DualShock 4: stick todo chega à deflexão máxima, como no rádio (o flip precisa da rate toda)', () => {
     const s = sticksFromPad(pad([0, 0, 1, 0]), GAMEPAD_PRESETS.dualshock4);
-    expect(s.roll).toBeGreaterThan(0.75);
-    expect(s.roll).toBeLessThan(1);
+    expect(s.roll).toBeCloseTo(1, 9);
+  });
+
+  it('DualShock 4 com os rates padrão: até 60% do stick só dirige, o stick todo faz flip', () => {
+    const rollRate = (stick: number) =>
+      betaflightRate(sticksFromPad(pad([0, 0, stick, 0]), GAMEPAD_PRESETS.dualshock4).roll, DEFAULT_FLIGHT.rates.roll);
+    expect(rollRate(0.3)).toBeLessThan(40);
+    expect(rollRate(0.6)).toBeLessThan(110);
+    // Um roll de 360° em menos de 0,6 s, como no vídeo de referência.
+    expect(rollRate(1)).toBeGreaterThan(600);
   });
 
   it('gamepad genérico usa a mesma curva suave do DualShock 4', () => {

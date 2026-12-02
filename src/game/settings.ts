@@ -1,4 +1,4 @@
-import { GAMEPAD_PRESETS, type GamepadMapping, type PresetName } from '../input/gamepad';
+import { GAMEPAD_PRESETS, OUTDATED_GAMEPAD_CURVES, type GamepadMapping, type PresetName, type StickCurve } from '../input/gamepad';
 import { DEFAULT_FLIGHT, DEFAULT_PARAMS, type FlightSettings } from '../physics/drone';
 
 export type CameraView = 'fpv' | 'chase' | 'los';
@@ -55,9 +55,16 @@ export function loadSettings(raw: string | null): Settings {
   if (preset !== 'custom' && preset in GAMEPAD_PRESETS) {
     const input = isPlainObject(saved) ? saved.input : undefined;
     settings.input.mapping = mergeWithDefaults(GAMEPAD_PRESETS[preset], isPlainObject(input) ? input.mapping : undefined);
+    // Uma curva padrão antiga salva só está lá porque era o padrão: troca pela atual. Ajustes do jogador ficam.
+    if (OUTDATED_GAMEPAD_CURVES.some((c) => sameCurve(c, settings.input.mapping.curve))) {
+      settings.input.mapping.curve = { ...GAMEPAD_PRESETS[preset].curve };
+    }
   }
   return settings;
 }
+
+const sameCurve = (a: StickCurve, b: StickCurve) =>
+  a.weight === b.weight && a.expo === b.expo && a.throttleMid === b.throttleMid && a.throttleExpo === b.throttleExpo;
 
 export function serializeSettings(s: Settings): string {
   return JSON.stringify(s);
