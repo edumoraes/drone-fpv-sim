@@ -80,6 +80,12 @@ export const DEFAULT_PARAMS: DroneParams = {
   angleMaxRate: 12,
 };
 
+/** Acelerador que equilibra o peso com o drone parado e nivelado. */
+export function hoverThrottleFor(p: DroneParams): number {
+  const command = (1 / p.thrustToWeight) ** (1 / p.thrustExponent);
+  return clamp01((command - p.motorIdle) / (1 - p.motorIdle));
+}
+
 const BF_DEFAULT_RATES: RateProfile = { rcRate: 1.0, superRate: 0.7, expo: 0 };
 
 export const DEFAULT_FLIGHT: FlightSettings = {
@@ -143,9 +149,7 @@ export class Drone {
 
   /** Acelerador que equilibra o peso com o drone parado e nivelado. */
   hoverThrottle(): number {
-    const p = this.params;
-    const command = (1 / p.thrustToWeight) ** (1 / p.thrustExponent);
-    return clamp01((command - p.motorIdle) / (1 - p.motorIdle));
+    return hoverThrottleFor(this.params);
   }
 
   up(target = new Vector3()): Vector3 {
