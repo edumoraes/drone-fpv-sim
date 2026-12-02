@@ -39,6 +39,11 @@ O jogo escolhe a predefinição conforme o layout que o navegador entrega: "stan
 ou o layout bruto do kernel Linux, em que os gatilhos L2/R2 ocupam os eixos 2 e 5. Um mapeamento
 personalizado nunca é sobrescrito.
 
+**Curvas do controle** (gamepad e DualShock 4; `Esc` → Controle): como o "weight"/"expo" do EdgeTX.
+Sticks de gamepad são curtos, então o padrão é peso 85% e expo 0,45 em roll/pitch/yaw (meio stick ≈ 70°/s,
+stick todo ≈ 420°/s), e o meio do stick do acelerador vale o hover (23%, com expo 0,4): soltando o stick
+o drone quase para no ar. O rádio fica linear (ele tem as próprias curvas). As curvas não afetam o teclado.
+
 **Rádio RC** (EdgeTX/OpenTX como joystick USB): em `Esc` → Controle, escolha a predefinição
 "Rádio RC USB (AETR)" e use **Detectar** em cada canal (mexa o stick no sentido indicado:
 o jogo descobre o eixo e se precisa inverter). A chave de armar pode ser um eixo (CH5).
