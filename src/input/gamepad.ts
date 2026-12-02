@@ -1,0 +1,139 @@
+import type { Sticks } from '../physics/drone';
+
+export interface AxisMap {
+  axis: number;
+  invert: boolean;
+}
+
+/** Algo que liga/desliga: um botão, ou um eixo usado como chave (ligado acima de 0.5). */
+export interface SwitchMap {
+  kind: 'none' | 'button' | 'axis';
+  index: number;
+}
+
+export interface GamepadMapping {
+  throttle: AxisMap;
+  yaw: AxisMap;
+  pitch: AxisMap;
+  roll: AxisMap;
+  /** Zona morta de roll/pitch/yaw (0..1). */
+  deadband: number;
+  /** Botão alterna armado/desarmado; eixo (chave do rádio) arma enquanto estiver ligado. */
+  arm: SwitchMap;
+  reset: SwitchMap;
+  mode: SwitchMap;
+  camera: SwitchMap;
+}
+
+export type ChannelName = 'throttle' | 'yaw' | 'pitch' | 'roll';
+export type PadAction = 'reset' | 'mode' | 'camera';
+
+export const GAMEPAD_PRESETS: Record<'gamepad' | 'radio', GamepadMapping> = {
+  /** Controle padrão (Xbox/PlayStation) no Mode 2: acelerador no stick esquerdo com mola (meio = 50%). */
+  gamepad: {
+    throttle: { axis: 1, invert: true },
+    yaw: { axis: 0, invert: false },
+    roll: { axis: 2, invert: false },
+    pitch: { axis: 3, invert: true },
+    deadband: 0.05,
+    arm: { kind: 'button', index: 0 },
+    reset: { kind: 'button', index: 1 },
+    mode: { kind: 'button', index: 3 },
+    camera: { kind: 'button', index: 2 },
+  },
+  /** Rádio EdgeTX/OpenTX como joystick USB, canais AETR + chave de armar no CH5. */
+  radio: {
+    roll: { axis: 0, invert: false },
+    pitch: { axis: 1, invert: false },
+    throttle: { axis: 2, invert: false },
+    yaw: { axis: 3, invert: false },
+    deadband: 0.01,
+    arm: { kind: 'axis', index: 4 },
+    reset: { kind: 'none', index: 0 },
+    mode: { kind: 'none', index: 0 },
+    camera: { kind: 'none', index: 0 },
+  },
+};
+
+/** Subconjunto do Gamepad do navegador que usamos (facilita testar). */
+export interface PadSnapshot {
+  axes: readonly number[];
+  buttons: readonly { pressed: boolean; value: number }[];
+}
+
+export function applyDeadband(v: number, deadband: number): number {
+  const abs = Math.abs(v);
+  if (abs <= deadband) return 0;
+  return (Math.sign(v) * (Math.min(1, abs) - deadband)) / (1 - deadband);
+}
+
+function readChannel(pad: PadSnapshot, map: AxisMap): number {
+  const raw = pad.axes[map.axis] ?? 0;
+  return Math.max(-1, Math.min(1, map.invert ? -raw : raw));
+}
+
+export function sticksFromPad(pad: PadSnapshot, m: GamepadMapping): Sticks {
+  return {
+    throttle: (readChannel(pad, m.throttle) + 1) / 2,
+    roll: applyDeadband(readChannel(pad, m.roll), m.deadband),
+    pitch: applyDeadband(readChannel(pad, m.pitch), m.deadband),
+    yaw: applyDeadband(readChannel(pad, m.yaw), m.deadband),
+  };
+}
+
+export function switchOn(pad: PadSnapshot, s: SwitchMap): boolean {
+  if (s.kind === 'button') return pad.buttons[s.index]?.pressed ?? false;
+  if (s.kind === 'axis') return (pad.axes[s.index] ?? 0) > 0.5;
+  return false;
+}
+
+/** Índice do eixo que mais mudou em relação à referência (para "mexa o stick para detectar"). */
+export function detectMovedAxis(baseline: readonly number[], current: readonly number[], threshold = 0.4): number | null {
+  let best: number | null = null;
+  let bestDelta = threshold;
+  current.forEach((v, i) => {
+    const delta = Math.abs(v - (baseline[i] ?? 0));
+    if (delta >= bestDelta) {
+      best = i;
+      bestDelta = delta;
+    }
+  });
+  return best;
+}
+
+export interface PadReading {
+  sticks: Sticks;
+  /** 'toggle' (botão), 'arm'/'disarm' (chave em eixo) ou null. */
+  arm: 'toggle' | 'arm' | 'disarm' | null;
+  /** Ações cuja borda de subida aconteceu nesta leitura. */
+  actions: Set<PadAction>;
+}
+
+/** Lê um gamepad com um mapeamento, detectando bordas dos botões/chaves entre leituras. */
+export class PadReader {
+  private prev = new Map<string, boolean>();
+
+  constructor(public mapping: GamepadMapping) {}
+
+  read(pad: PadSnapshot): PadReading {
+    const m = this.mapping;
+    const actions = new Set<PadAction>();
+    for (const action of ['reset', 'mode', 'camera'] as const) {
+      if (this.edge(action, switchOn(pad, m[action])) === 'rise') actions.add(action);
+    }
+
+    const armEdge = this.edge('arm', switchOn(pad, m.arm));
+    let arm: PadReading['arm'] = null;
+    if (m.arm.kind === 'button' && armEdge === 'rise') arm = 'toggle';
+    if (m.arm.kind === 'axis' && armEdge) arm = armEdge === 'rise' ? 'arm' : 'disarm';
+
+    return { sticks: sticksFromPad(pad, m), arm, actions };
+  }
+
+  private edge(key: string, on: boolean): 'rise' | 'fall' | null {
+    const was = this.prev.get(key) ?? false;
+    this.prev.set(key, on);
+    if (on === was) return null;
+    return on ? 'rise' : 'fall';
+  }
+}
