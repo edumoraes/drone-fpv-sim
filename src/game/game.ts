@@ -1,5 +1,6 @@
 import { ACESFilmicToneMapping, PCFShadowMap, Quaternion, Scene, Vector3, WebGLRenderer, type Object3D } from 'three';
-import { PadReader, type PadAction } from '../input/gamepad';
+import { controllerLayout, controllerName, pickPad, presetForNewPad, switchLabel, type ControllerLayout } from '../input/controllers';
+import { GAMEPAD_PRESETS, PadReader, type PadAction, type PadReading } from '../input/gamepad';
 import { KeyboardSticks } from '../input/keyboard';
 import { DEFAULT_PARAMS, Drone, type Sticks } from '../physics/drone';
 import { buildWorld, type BuiltWorld } from '../world/world';
@@ -34,6 +35,14 @@ export class Game {
   private lastKeyboardUse = 0;
   private lastPadUse = -1;
   private prevPadAxes: number[] = [];
+  /** Controle escolhido (mesmo se a entrada fixada for o teclado, para o painel poder configurá-lo). */
+  private activePad: Gamepad | null = null;
+  /** Índice do último controle em que se apertou um botão. */
+  private preferredPad: number | null = null;
+  private padId = '';
+  private padName = '';
+  private padLayout: ControllerLayout = 'unknown';
+  private usingPad = false;
 
   private accumulator = 0;
   private lastFrame = 0;
@@ -70,6 +79,7 @@ export class Game {
     this.panel = new SettingsPanel(container, this.settings, {
       onChange: () => this.applySettings(),
       onClose: () => this.applySettings(),
+      getPad: () => this.activePad,
       onRestoreDefaults: () => {
         this.settings = structuredClone(DEFAULT_SETTINGS);
         this.panel.setSettings(this.settings);
@@ -116,8 +126,35 @@ export class Game {
   }
 
   private tryArm(): void {
-    if (this.drone.crashed) this.flash('Crash! Aperte R para recomeçar');
-    else if (!this.drone.arm(this.sticks.throttle)) this.flash('Abaixe o acelerador para armar');
+    if (this.drone.crashed) this.flash(`Crash! ${this.controlLabel('reset')} para recomeçar`);
+    else if (this.drone.arm(this.sticks.throttle)) this.toastUntil = 0;
+    else this.flash(this.armHint());
+  }
+
+  /** Tecla ou botão que faz a ação, na entrada em uso (✕ no DualShock 4, A no Xbox, Espaço no teclado...). */
+  private controlLabel(action: 'arm' | 'reset'): string {
+    const key = action === 'arm' ? 'Espaço' : 'R';
+    if (!this.usingPad) return key;
+    return switchLabel(this.padLayout, this.settings.input.mapping[action]) || key;
+  }
+
+  private armHint(): string {
+    return this.usingPad ? `Acelerador embaixo + ${this.controlLabel('arm')} para armar` : 'Abaixe o acelerador (S) para armar';
+  }
+
+  /** Controle novo: adota a predefinição dele (exceto se o mapeamento for personalizado) e avisa na tela. */
+  private onControllerFound(pad: Gamepad): void {
+    this.padId = pad.id;
+    this.padName = controllerName(pad);
+    this.padLayout = controllerLayout(pad);
+    const preset = presetForNewPad(pad, this.settings.input.preset);
+    if (preset) {
+      this.settings.input.preset = preset;
+      this.settings.input.mapping = structuredClone(GAMEPAD_PRESETS[preset]);
+      this.applySettings();
+      this.panel.setSettings(this.settings);
+    }
+    this.flash(`${this.padName} conectado`);
   }
 
   private toggleMode(): void {
@@ -190,33 +227,42 @@ export class Game {
   private readInput(now: number, dt: number): void {
     const source = this.settings.input.source;
     const keyboardSticks = this.keyboard.update(dt);
-    const pad = source === 'keyboard' ? null : ((navigator.getGamepads?.() ?? []).find((p): p is Gamepad => !!p) ?? null);
+    const pads = navigator.getGamepads?.() ?? [];
+    const pressed = pads.find((p) => p?.buttons.some((b) => b.pressed));
+    if (pressed) this.preferredPad = pressed.index;
+    this.activePad = pickPad(pads, this.preferredPad);
+    if (this.activePad && this.activePad.id !== this.padId) this.onControllerFound(this.activePad);
 
-    let padSticks: Sticks | null = null;
+    const pad = source === 'keyboard' ? null : this.activePad;
+    const reading = pad ? this.padReader.read(pad) : null;
     if (pad) {
-      const reading = this.padReader.read(pad);
-      padSticks = reading.sticks;
       const moved = pad.axes.some((v, i) => Math.abs(v - (this.prevPadAxes[i] ?? v)) > 0.08) || pad.buttons.some((b) => b.pressed);
       if (moved) this.lastPadUse = now;
       this.prevPadAxes = [...pad.axes];
-
-      if (reading.actions.has('menu')) this.panel.toggle();
-      else if (!this.panel.isOpen) {
-        if (reading.arm === 'toggle') this.toggleArm();
-        else if (reading.arm === 'arm') this.tryArm();
-        else if (reading.arm === 'disarm') this.drone.disarm();
-        const handlers: Record<Exclude<PadAction, 'menu'>, () => void> = {
-          reset: () => this.resetDrone(),
-          mode: () => this.toggleMode(),
-          camera: () => this.cycleView(),
-        };
-        for (const action of reading.actions) if (action !== 'menu') handlers[action]();
-      }
     }
 
-    const usePad = padSticks && (source === 'gamepad' || this.lastPadUse > this.lastKeyboardUse);
-    this.sticks = usePad ? padSticks! : keyboardSticks;
-    this.inputName = usePad ? pad!.id.replace(/\s*\(.*$/, '').slice(0, 28).toUpperCase() || 'GAMEPAD' : 'TECLADO';
+    // Sticks e entrada ativa antes das ações: armar precisa ver o acelerador deste quadro.
+    this.usingPad = !!reading && (source === 'gamepad' || this.lastPadUse > this.lastKeyboardUse);
+    this.sticks = reading && this.usingPad ? reading.sticks : keyboardSticks;
+    this.inputName = this.usingPad ? this.padName.slice(0, 28).toUpperCase() : 'TECLADO';
+    if (reading) this.handlePadActions(reading);
+  }
+
+  private handlePadActions(reading: PadReading): void {
+    if (reading.actions.has('menu')) {
+      this.panel.toggle();
+      return;
+    }
+    if (this.panel.isOpen) return;
+    if (reading.arm === 'toggle') this.toggleArm();
+    else if (reading.arm === 'arm') this.tryArm();
+    else if (reading.arm === 'disarm') this.drone.disarm();
+    const handlers: Record<Exclude<PadAction, 'menu'>, () => void> = {
+      reset: () => this.resetDrone(),
+      mode: () => this.toggleMode(),
+      camera: () => this.cycleView(),
+    };
+    for (const action of reading.actions) if (action !== 'menu') handlers[action]();
   }
 
   private frame(now: number): void {
@@ -273,8 +319,8 @@ export class Game {
 
   private statusMessage(now: number): string {
     if (now < this.toastUntil) return this.toast;
-    if (this.drone.crashed) return 'CRASH! R para recomeçar';
-    if (!this.drone.armed) return this.sticks.throttle > 0.1 ? 'Abaixe o acelerador para armar' : 'DESARMADO: Espaço para armar';
+    if (this.drone.crashed) return `CRASH! ${this.controlLabel('reset')} para recomeçar`;
+    if (!this.drone.armed) return this.sticks.throttle > 0.1 ? this.armHint() : `DESARMADO: ${this.controlLabel('arm')} para armar`;
     return '';
   }
 }

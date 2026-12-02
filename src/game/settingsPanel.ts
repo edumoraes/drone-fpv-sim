@@ -1,3 +1,4 @@
+import { controllerLayout, controllerName, switchLabel, type ControllerLayout } from '../input/controllers';
 import {
   detectMovedAxis,
   GAMEPAD_PRESETS,
@@ -12,6 +13,8 @@ import type { Settings } from './settings';
 
 type Callbacks = {
   onChange: () => void;
+  /** Controle que o jogo está usando (ou null). */
+  getPad: () => Gamepad | null;
   onClose: () => void;
   onRestoreDefaults: () => void;
 };
@@ -46,9 +49,12 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   return e;
 }
 
-function firstPad(): Gamepad | null {
-  return (navigator.getGamepads?.() ?? []).find((p): p is Gamepad => !!p) ?? null;
-}
+const LAYOUT_TEXT: Record<ControllerLayout, string> = {
+  dualshock4: 'layout standard',
+  dualshock4Raw: 'layout bruto do Linux',
+  standard: 'layout standard',
+  unknown: 'layout desconhecido',
+};
 
 /** Painel de configurações (Esc). Edita o objeto Settings em memória e avisa via onChange. */
 export class SettingsPanel {
@@ -103,7 +109,7 @@ export class SettingsPanel {
     this.live.forEach((fn) => fn());
     const d = this.detecting;
     if (!d) return;
-    const pad = firstPad();
+    const pad = this.cb.getPad();
     const idx = pad ? detectMovedAxis(d.baseline, pad.axes, 0.5) : null;
     if (pad && idx !== null) {
       const map = this.settings.input.mapping[d.channel];
@@ -191,8 +197,10 @@ export class SettingsPanel {
     const padInfo = h('div', { class: 'mono small' });
     this.live.push(() => {
       const pads = (navigator.getGamepads?.() ?? []).filter((p): p is Gamepad => !!p);
+      const active = this.cb.getPad();
+      const inUse = active ? `Em uso: ${controllerName(active)}, ${LAYOUT_TEXT[controllerLayout(active)]}\n` : '';
       const text = pads.length
-        ? pads.map((p) => `#${p.index} ${p.id}\n  eixos: ${p.axes.map((v, i) => `${i}:${v.toFixed(2)}`).join(' ')}\n  botões: ${p.buttons.map((b, i) => (b.pressed ? i : null)).filter((i) => i !== null).join(',') || '-'}`).join('\n')
+        ? inUse + pads.map((p) => `#${p.index} ${p.id}\n  eixos: ${p.axes.map((v, i) => `${i}:${v.toFixed(2)}`).join(' ')}\n  botões: ${p.buttons.map((b, i) => (b.pressed ? i : null)).filter((i) => i !== null).join(',') || '-'}`).join('\n')
         : 'Nenhum controle detectado. Conecte o rádio/gamepad e aperte um botão ou mexa um stick.';
       if (padInfo.textContent !== text) padInfo.textContent = text;
     });
@@ -216,7 +224,7 @@ export class SettingsPanel {
       const bar = h('div', { class: ch.key === 'throttle' ? 'bar bar-throttle' : 'bar' }, h('div', { class: 'bar-fill' }));
       const fill = bar.firstElementChild as HTMLElement;
       this.live.push(() => {
-        const pad = firstPad();
+        const pad = this.cb.getPad();
         const v = pad ? sticksFromPad(pad, s.input.mapping)[ch.key] : 0;
         if (ch.key === 'throttle') fill.style.width = `${v * 100}%`;
         else {
@@ -226,7 +234,7 @@ export class SettingsPanel {
       });
       const detect = h('button', { class: 'btn small' }, this.detecting?.channel === ch.key ? `Mova: ${ch.hint}…` : 'Detectar');
       detect.onclick = () => {
-        const pad = firstPad();
+        const pad = this.cb.getPad();
         if (!pad) {
           detect.textContent = 'Sem controle';
           return;
@@ -256,9 +264,15 @@ export class SettingsPanel {
       this.changed(true);
     })));
 
-    const actTable = h('table', { class: 'grid' }, h('tr', {}, ...['Ação', 'Tipo', 'Índice'].map((t) => h('th', {}, t))));
+    const actTable = h('table', { class: 'grid' }, h('tr', {}, ...['Ação', 'Tipo', 'Índice', 'No controle'].map((t) => h('th', {}, t))));
     for (const a of ACTIONS) {
       const sw: SwitchMap = s.input.mapping[a.key];
+      const label = h('td', { class: 'mono' });
+      this.live.push(() => {
+        const pad = this.cb.getPad();
+        const text = switchLabel(pad ? controllerLayout(pad) : 'unknown', sw) || '—';
+        if (label.textContent !== text) label.textContent = text;
+      });
       actTable.append(
         h('tr', {},
           h('td', {}, a.label),
@@ -270,6 +284,7 @@ export class SettingsPanel {
             sw.index = v;
             this.changed(true);
           })),
+          label,
         ),
       );
     }
