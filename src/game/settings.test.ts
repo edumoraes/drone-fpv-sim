@@ -32,6 +32,17 @@ describe('loadSettings', () => {
     expect('bogus' in s).toBe(false);
   });
 
+  it('configurações salvas antes do botão de menu existir ganham o padrão', () => {
+    const old = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+    delete old.input.mapping.menu;
+    expect(loadSettings(JSON.stringify(old)).input.mapping.menu).toEqual(DEFAULT_SETTINGS.input.mapping.menu);
+  });
+
+  it('mantém a predefinição do DualShock 4 salva', () => {
+    const s = loadSettings(JSON.stringify({ input: { preset: 'dualshock4' } }));
+    expect(s.input.preset).toBe('dualshock4');
+  });
+
   it('faz ida e volta pela serialização', () => {
     const s = loadSettings(null);
     s.flight.mode = 'angle';

@@ -10,10 +10,10 @@ import {
   type PadSnapshot,
 } from './gamepad';
 
-function pad(axes: number[], pressed: number[] = []): PadSnapshot {
+function pad(axes: number[], pressed: number[] = [], buttonCount = 18): PadSnapshot {
   return {
     axes,
-    buttons: Array.from({ length: 12 }, (_, i) => ({ pressed: pressed.includes(i), value: pressed.includes(i) ? 1 : 0 })),
+    buttons: Array.from({ length: buttonCount }, (_, i) => ({ pressed: pressed.includes(i), value: pressed.includes(i) ? 1 : 0 })),
   };
 }
 
@@ -120,5 +120,62 @@ describe('detectMovedAxis', () => {
 
   it('retorna null se nada se moveu o suficiente', () => {
     expect(detectMovedAxis([0, 0], [0.1, -0.2])).toBeNull();
+  });
+});
+
+describe('predefinições do DualShock 4', () => {
+  const DS4 = GAMEPAD_PRESETS.dualshock4;
+  const RAW = GAMEPAD_PRESETS.dualshock4Raw;
+  const actionsOf = (r: PadReader, pressed: number[], axes = [0, 1, 0, 0]) => {
+    r.read(pad(axes, [], 18));
+    return [...r.read(pad(axes, pressed, 18)).actions];
+  };
+
+  it('layout padrão (Chrome): Mode 2 nos dois sticks', () => {
+    const s = sticksFromPad(pad([0.5, -1, 1, -1]), DS4);
+    expect(s.yaw).toBeGreaterThan(0.4);
+    expect(s.throttle).toBe(1);
+    expect(s.roll).toBeCloseTo(1, 9);
+    expect(s.pitch).toBeCloseTo(1, 9);
+  });
+
+  it('layout padrão: ✕ arma, ○ recomeça, △ muda o modo, □ troca a câmera, Options abre o menu', () => {
+    const r = new PadReader(DS4);
+    expect(r.read(pad([0, 1, 0, 0], [0])).arm).toBe('toggle');
+    expect(actionsOf(r, [1])).toEqual(['reset']);
+    expect(actionsOf(r, [3])).toEqual(['mode']);
+    expect(actionsOf(r, [2])).toEqual(['camera']);
+    expect(actionsOf(r, [9])).toEqual(['menu']);
+  });
+
+  it('layout bruto (Linux sem remapeamento): L2 parado em -1 no eixo 2 não mexe nos sticks', () => {
+    const s = sticksFromPad(pad([0, 0, -1, 0, 0, -1, 0, 0], [], 13), RAW);
+    expect(s).toEqual({ throttle: 0.5, roll: 0, pitch: 0, yaw: 0 });
+  });
+
+  it('layout bruto: stick direito nos eixos 3 (roll) e 4 (pitch)', () => {
+    const s = sticksFromPad(pad([0, 0, -1, 1, -1, -1, 0, 0], [], 13), RAW);
+    expect(s.roll).toBeCloseTo(1, 9);
+    expect(s.pitch).toBeCloseTo(1, 9);
+  });
+
+  it('layout bruto: △ é o botão 2 (modo) e □ o botão 3 (câmera)', () => {
+    const r = new PadReader(RAW);
+    const axes = [0, 1, -1, 0, 0, -1, 0, 0];
+    expect(actionsOf(r, [2], axes)).toEqual(['mode']);
+    expect(actionsOf(r, [3], axes)).toEqual(['camera']);
+    expect(actionsOf(r, [9], axes)).toEqual(['menu']);
+  });
+});
+
+describe('ação de menu', () => {
+  it('gamepad: Start (9) abre o menu uma vez por aperto', () => {
+    const r = new PadReader(GP);
+    expect([...r.read(pad([0, 0, 0, 0], [9])).actions]).toEqual(['menu']);
+    expect(r.read(pad([0, 0, 0, 0], [9])).actions.size).toBe(0);
+  });
+
+  it('rádio: nenhum botão de menu por padrão', () => {
+    expect(RADIO.menu.kind).toBe('none');
   });
 });

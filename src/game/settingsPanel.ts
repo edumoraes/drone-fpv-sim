@@ -3,6 +3,8 @@ import {
   GAMEPAD_PRESETS,
   sticksFromPad,
   type ChannelName,
+  type PadAction,
+  type PresetName,
   type SwitchMap,
 } from '../input/gamepad';
 import { maxRate } from '../physics/rates';
@@ -21,11 +23,20 @@ const CHANNELS: { key: ChannelName; label: string; hint: string }[] = [
   { key: 'roll', label: 'Roll', hint: 'roll para a DIREITA' },
 ];
 
-const ACTIONS: { key: 'arm' | 'reset' | 'mode' | 'camera'; label: string }[] = [
+const ACTIONS: { key: 'arm' | PadAction; label: string }[] = [
   { key: 'arm', label: 'Armar' },
   { key: 'reset', label: 'Reiniciar' },
   { key: 'mode', label: 'Modo de voo' },
   { key: 'camera', label: 'Câmera' },
+  { key: 'menu', label: 'Configurações' },
+];
+
+const PRESET_OPTIONS: [PresetName | 'custom', string][] = [
+  ['gamepad', 'Gamepad (Xbox e similares), Mode 2'],
+  ['dualshock4', 'DualShock 4 (PS4), Mode 2'],
+  ['dualshock4Raw', 'DualShock 4, layout bruto do Linux'],
+  ['radio', 'Rádio RC USB (EdgeTX/OpenTX, AETR)'],
+  ['custom', 'Personalizado'],
 ];
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -191,7 +202,7 @@ export class SettingsPanel {
         this.changed();
       })),
       padInfo,
-      this.row('Predefinição', this.select([['gamepad', 'Gamepad (Xbox/PS), Mode 2'], ['radio', 'Rádio RC USB (EdgeTX/OpenTX, AETR)'], ['custom', 'Personalizado']], s.input.preset, (v) => {
+      this.row('Predefinição', this.select(PRESET_OPTIONS, s.input.preset, (v) => {
         s.input.preset = v;
         if (v !== 'custom') s.input.mapping = structuredClone(GAMEPAD_PRESETS[v]);
         this.changed();

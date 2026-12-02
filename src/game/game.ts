@@ -13,8 +13,6 @@ import { SettingsPanel } from './settingsPanel';
 const PHYSICS_DT = 1 / 240;
 const MAX_STEPS_PER_FRAME = 24;
 const VIEWS: CameraView[] = ['fpv', 'chase', 'los'];
-/** Botão "Start" do layout padrão de gamepad: abre/fecha as configurações. */
-const START_BUTTON = 9;
 
 export class Game {
   readonly drone: Drone;
@@ -36,7 +34,6 @@ export class Game {
   private lastKeyboardUse = 0;
   private lastPadUse = -1;
   private prevPadAxes: number[] = [];
-  private startWasPressed = false;
 
   private accumulator = 0;
   private lastFrame = 0;
@@ -203,20 +200,18 @@ export class Game {
       if (moved) this.lastPadUse = now;
       this.prevPadAxes = [...pad.axes];
 
-      if (!this.panel.isOpen) {
+      if (reading.actions.has('menu')) this.panel.toggle();
+      else if (!this.panel.isOpen) {
         if (reading.arm === 'toggle') this.toggleArm();
         else if (reading.arm === 'arm') this.tryArm();
         else if (reading.arm === 'disarm') this.drone.disarm();
-        const handlers: Record<PadAction, () => void> = {
+        const handlers: Record<Exclude<PadAction, 'menu'>, () => void> = {
           reset: () => this.resetDrone(),
           mode: () => this.toggleMode(),
           camera: () => this.cycleView(),
         };
-        reading.actions.forEach((a) => handlers[a]());
+        for (const action of reading.actions) if (action !== 'menu') handlers[action]();
       }
-      const start = pad.buttons[START_BUTTON]?.pressed ?? false;
-      if (start && !this.startWasPressed && this.settings.input.preset === 'gamepad') this.panel.toggle();
-      this.startWasPressed = start;
     }
 
     const usePad = padSticks && (source === 'gamepad' || this.lastPadUse > this.lastKeyboardUse);

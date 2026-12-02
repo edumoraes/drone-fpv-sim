@@ -23,12 +23,18 @@ export interface GamepadMapping {
   reset: SwitchMap;
   mode: SwitchMap;
   camera: SwitchMap;
+  /** Abre/fecha as configurações. */
+  menu: SwitchMap;
 }
 
 export type ChannelName = 'throttle' | 'yaw' | 'pitch' | 'roll';
-export type PadAction = 'reset' | 'mode' | 'camera';
+export type PadAction = 'reset' | 'mode' | 'camera' | 'menu';
+export type PresetName = 'gamepad' | 'dualshock4' | 'dualshock4Raw' | 'radio';
 
-export const GAMEPAD_PRESETS: Record<'gamepad' | 'radio', GamepadMapping> = {
+const button = (index: number): SwitchMap => ({ kind: 'button', index });
+const NONE: SwitchMap = { kind: 'none', index: 0 };
+
+export const GAMEPAD_PRESETS: Record<PresetName, GamepadMapping> = {
   /** Controle padrão (Xbox/PlayStation) no Mode 2: acelerador no stick esquerdo com mola (meio = 50%). */
   gamepad: {
     throttle: { axis: 1, invert: true },
@@ -36,10 +42,43 @@ export const GAMEPAD_PRESETS: Record<'gamepad' | 'radio', GamepadMapping> = {
     roll: { axis: 2, invert: false },
     pitch: { axis: 3, invert: true },
     deadband: 0.05,
-    arm: { kind: 'button', index: 0 },
-    reset: { kind: 'button', index: 1 },
-    mode: { kind: 'button', index: 3 },
-    camera: { kind: 'button', index: 2 },
+    arm: button(0),
+    reset: button(1),
+    mode: button(3),
+    camera: button(2),
+    menu: button(9),
+  },
+  /**
+   * DualShock 4 no layout "standard" (Chrome/Chromium e Firefox com remapeamento):
+   * ✕ arma, ○ recomeça, △ modo, □ câmera, Options abre o menu.
+   */
+  dualshock4: {
+    throttle: { axis: 1, invert: true },
+    yaw: { axis: 0, invert: false },
+    roll: { axis: 2, invert: false },
+    pitch: { axis: 3, invert: true },
+    deadband: 0.06,
+    arm: button(0),
+    reset: button(1),
+    mode: button(3),
+    camera: button(2),
+    menu: button(9),
+  },
+  /**
+   * DualShock 4 com o layout bruto do kernel Linux (navegador sem remapeamento): os gatilhos L2/R2
+   * ocupam os eixos 2 e 5, o stick direito fica em 3/4, e △/□ vêm antes na ordem dos botões.
+   */
+  dualshock4Raw: {
+    throttle: { axis: 1, invert: true },
+    yaw: { axis: 0, invert: false },
+    roll: { axis: 3, invert: false },
+    pitch: { axis: 4, invert: true },
+    deadband: 0.06,
+    arm: button(0),
+    reset: button(1),
+    mode: button(2),
+    camera: button(3),
+    menu: button(9),
   },
   /** Rádio EdgeTX/OpenTX como joystick USB, canais AETR + chave de armar no CH5. */
   radio: {
@@ -49,9 +88,10 @@ export const GAMEPAD_PRESETS: Record<'gamepad' | 'radio', GamepadMapping> = {
     yaw: { axis: 3, invert: false },
     deadband: 0.01,
     arm: { kind: 'axis', index: 4 },
-    reset: { kind: 'none', index: 0 },
-    mode: { kind: 'none', index: 0 },
-    camera: { kind: 'none', index: 0 },
+    reset: NONE,
+    mode: NONE,
+    camera: NONE,
+    menu: NONE,
   },
 };
 
@@ -118,7 +158,7 @@ export class PadReader {
   read(pad: PadSnapshot): PadReading {
     const m = this.mapping;
     const actions = new Set<PadAction>();
-    for (const action of ['reset', 'mode', 'camera'] as const) {
+    for (const action of ['reset', 'mode', 'camera', 'menu'] as const) {
       if (this.edge(action, switchOn(pad, m[action])) === 'rise') actions.add(action);
     }
 

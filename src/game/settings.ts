@@ -1,4 +1,4 @@
-import { GAMEPAD_PRESETS, type GamepadMapping } from '../input/gamepad';
+import { GAMEPAD_PRESETS, type GamepadMapping, type PresetName } from '../input/gamepad';
 import { DEFAULT_FLIGHT, DEFAULT_PARAMS, type FlightSettings } from '../physics/drone';
 
 export type CameraView = 'fpv' | 'chase' | 'los';
@@ -10,7 +10,7 @@ export interface Settings {
   camera: { view: CameraView; angleDeg: number; fovDeg: number };
   input: {
     source: InputSource;
-    preset: 'gamepad' | 'radio' | 'custom';
+    preset: PresetName | 'custom';
     mapping: GamepadMapping;
     keyboardSensitivity: number;
   };
