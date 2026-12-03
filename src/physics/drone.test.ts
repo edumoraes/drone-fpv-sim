@@ -316,6 +316,20 @@ describe('Drone - colisões', () => {
     expect(d.position.z).toBeGreaterThan(-10);
   });
 
+  it('a 40 m/s não atravessa uma parede de malha sem espessura', () => {
+    const w = skyWorld();
+    // Parede de 100 x 100 m no plano z = -10, feita de dois triângulos.
+    w.addTriangles([-50, 50, -10, 50, 50, -10, 50, 150, -10, -50, 50, -10, 50, 150, -10, -50, 150, -10]);
+    // Com essas largadas, num passo de 1/240 s o centro sai de longe da parede para logo atrás dela.
+    for (const start of [0, 0.05, 0.1, 0.105]) {
+      const d = armed({ world: w, flight: { crashes: false } });
+      d.position.z = start;
+      d.velocity.set(0, 0, -40);
+      run(d, { throttle: d.hoverThrottle() }, 0.5);
+      expect(d.position.z).toBeGreaterThan(-10);
+    }
+  });
+
   it('reset limpa o crash e reposiciona', () => {
     const d = armed({ world: wallWorld() });
     d.velocity.set(0, 0, -25);

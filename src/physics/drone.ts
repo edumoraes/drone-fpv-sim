@@ -118,6 +118,7 @@ const _force = new Vector3();
 const _drag = new Vector3();
 const _velocityBefore = new Vector3();
 const _tangent = new Vector3();
+const _previous = new Vector3();
 const _axis = new Vector3();
 const _setpoint = new Vector3();
 const _euler = new Euler(0, 0, 0, 'YXZ');
@@ -253,10 +254,11 @@ export class Drone {
     force.addScaledVector(this.velocity, -p.dragLinear);
 
     // Euler semi-implícito.
+    _previous.copy(this.position);
     this.velocity.addScaledVector(force, dt / p.mass);
     this.position.addScaledVector(this.velocity, dt);
 
-    this.resolveCollisions();
+    this.resolveCollisions(_previous);
   }
 
   private rateSetpoint(s: Sticks, out: Vector3): Vector3 {
@@ -309,9 +311,10 @@ export class Drone {
     return out.set(lim(p.angleGain * k * err.x), yaw, lim(p.angleGain * k * err.z));
   }
 
-  private resolveCollisions(): void {
+  /** `previous`: posição antes deste passo, para não atravessar superfícies finas em alta velocidade. */
+  private resolveCollisions(previous: Vector3): void {
     const p = this.params;
-    const contacts = this.world.sphereContacts(this.position, p.radius);
+    const contacts = this.world.sphereContacts(this.position, p.radius, previous);
     this.onGround = false;
     if (contacts.length === 0) return;
 
