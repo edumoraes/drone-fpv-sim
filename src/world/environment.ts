@@ -88,7 +88,9 @@ export function addSkyAndLights(root: Group, s: Sky): Atmosphere {
 
 /** Chão grande e plano com a textura repetida a cada `tile` metros. */
 export function addGround(root: Group, map: Texture, tile = 6, color = 0xffffff): void {
-  const ground = new Mesh(new PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map, color, roughness: 1 }));
+  // Em pedaços de 50 m: com dois triângulos de 2,4 km, o erro da profundidade recortada perto da câmera passava
+  // dos 2 cm que separam os decalques do chão, e o chão aparecia por cima deles em voo baixo.
+  const ground = new Mesh(new PlaneGeometry(2400, 2400, 48, 48).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map, color, roughness: 1 }));
   worldUV(ground.geometry, tile);
   ground.receiveShadow = true;
   root.add(ground);
