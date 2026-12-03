@@ -11,10 +11,13 @@ import {
 } from '../input/gamepad';
 import { DEFAULT_PARAMS, hoverThrottleFor } from '../physics/drone';
 import { maxRate } from '../physics/rates';
+import { SCENARIOS } from '../world/scenarios';
 import type { Settings } from './settings';
 
 type Callbacks = {
   onChange: () => void;
+  /** Cenário escolhido no painel (o jogo carrega e grava nas configurações quando ficar pronto). */
+  onScenario: (id: string) => void;
   /** Controle que o jogo está usando (ou null). */
   getPad: () => Gamepad | null;
   onClose: () => void;
@@ -148,6 +151,12 @@ export class SettingsPanel {
     const close = h('button', { class: 'btn primary' }, 'Voltar a voar (Esc)');
     close.onclick = () => this.close();
     panel.append(h('div', { class: 'panel-head' }, h('h2', {}, 'Configurações'), close));
+
+    // --- Cenário ---
+    const world = this.section('Cenário');
+    world.append(
+      this.row('Onde voar (T abre a lista)', this.select(SCENARIOS.map((sc): [string, string] => [sc.id, sc.name]), s.world.scenario, (v) => this.cb.onScenario(v))),
+    );
 
     // --- Voo ---
     const flight = this.section('Voo');

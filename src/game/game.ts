@@ -103,6 +103,7 @@ export class Game {
     this.panel = new SettingsPanel(container, this.settings, {
       onChange: () => this.applySettings(),
       onClose: () => this.applySettings(),
+      onScenario: (id) => this.pickScenario(id),
       getPad: () => this.activePad,
       onRestoreDefaults: () => {
         this.settings = structuredClone(DEFAULT_SETTINGS);
