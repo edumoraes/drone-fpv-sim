@@ -8,7 +8,7 @@
   </head>
   <body>
     <div id="app">
-      <div id="help" class="help">
+      <div id="help" class="help hidden">
         <h1>FPV Bando</h1>
         <p class="sub">Simulador de drone FPV freestyle. Física de quad 5" com rates do Betaflight.</p>
         <div class="help-cols">
@@ -26,7 +26,8 @@
             <h3>Comandos</h3>
             <table>
               <tr><td><kbd>Espaço</kbd></td><td>armar / desarmar</td></tr>
-              <tr><td><kbd>R</kbd></td><td>recomeçar na plataforma</td></tr>
+              <tr><td><kbd>R</kbd></td><td>recomeçar do início</td></tr>
+              <tr><td><kbd>T</kbd></td><td>trocar de cenário</td></tr>
               <tr><td><kbd>M</kbd></td><td>modo Acro ⇄ Angle</td></tr>
               <tr><td><kbd>C</kbd></td><td>câmera FPV / perseguição / visada</td></tr>
               <tr><td><kbd>Esc</kbd></td><td>configurações (rates, controle, câmera)</td></tr>
@@ -42,7 +43,7 @@
           Rádio: escolha a predefinição em <kbd>Esc</kbd> → Controle e use "Detectar" em cada canal.
         </p>
         <p class="sub">Começa em <b>Acro</b>, como um quad de verdade: o drone não nivela sozinho. Para aprender, aperte <kbd>M</kbd> (modo Angle).</p>
-        <p class="start">Aperte qualquer tecla para começar</p>
+        <p class="start">Aperte qualquer tecla para voltar</p>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

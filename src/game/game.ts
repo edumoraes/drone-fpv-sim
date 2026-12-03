@@ -6,7 +6,7 @@ import { CollisionWorld } from '../physics/collision';
 import { DEFAULT_PARAMS, Drone, type Sticks } from '../physics/drone';
 import { ModelLibrary } from '../world/models';
 import { disposeWorld, type BuiltWorld } from '../world/scenario';
-import { scenarioById } from '../world/scenarios';
+import { scenarioById, SCENARIOS } from '../world/scenarios';
 import { CameraRig } from './cameraRig';
 import { CourseTracker, type CourseEvent } from './course';
 import { DroneModel } from './droneModel';
@@ -14,6 +14,7 @@ import { GateMarker } from './gateMarker';
 import { Hud } from './hud';
 import { MotorSound } from './motorSound';
 import { formatLap, parseRecords, RECORDS_KEY, type LapRecords } from './records';
+import { pickerCommand, ScenarioPicker } from './scenarioPicker';
 import { DEFAULT_SETTINGS, loadSettings, serializeSettings, STORAGE_KEY, type CameraView, type Settings } from './settings';
 import { SettingsPanel } from './settingsPanel';
 
@@ -29,6 +30,8 @@ export class Game {
   /** Cenário em uso (null até o primeiro carregar). */
   private world: BuiltWorld | null = null;
   private scenarioId = '';
+  /** Último cenário pedido (o que está carregando, ou o atual). */
+  private requestedId = '';
   /** Nome do cenário carregando, para a mensagem na tela. */
   private loadingName: string | null = null;
   private loadToken = 0;
@@ -43,6 +46,7 @@ export class Game {
   private readonly padReader: PadReader;
   private readonly hud: Hud;
   private readonly panel: SettingsPanel;
+  private readonly picker: ScenarioPicker;
   private readonly help: HTMLElement;
   private readonly sound = new MotorSound();
   private settings: Settings;
@@ -106,11 +110,14 @@ export class Game {
       },
     });
 
+    this.picker = new ScenarioPicker(container, SCENARIOS, { onPick: (id) => this.pickScenario(id) });
+
     this.applySettings();
     this.resetDrone();
     this.bindEvents();
     this.resize();
     void this.loadScenario(this.settings.world.scenario);
+    this.openPicker();
   }
 
   /**
@@ -120,6 +127,7 @@ export class Game {
   async loadScenario(id: string): Promise<void> {
     const scenario = scenarioById(id);
     const token = ++this.loadToken;
+    this.requestedId = scenario.id;
     this.loadingName = scenario.name;
     let world: BuiltWorld;
     try {
@@ -128,6 +136,7 @@ export class Game {
       console.error(error);
       if (token === this.loadToken) {
         this.loadingName = null;
+        this.requestedId = this.scenarioId;
         this.flash(`Não deu para carregar ${scenario.name}`, 4000);
       }
       return;
@@ -151,6 +160,16 @@ export class Game {
     this.applySettings();
     this.resetDrone();
     this.flash(scenario.name);
+  }
+
+  /** Escolha de cenário: o mesmo que já está (ou vai estar) na tela só fecha a lista. */
+  private pickScenario(id: string): void {
+    if (id !== this.requestedId) void this.loadScenario(id);
+  }
+
+  private openPicker(): void {
+    this.keyboard.releaseAll();
+    this.picker.open(this.requestedId, this.records);
   }
 
   start(): void {
@@ -243,6 +262,10 @@ export class Game {
     window.addEventListener('keyup', (e) => this.keyboard.release(e.code));
     window.addEventListener('keydown', (e) => {
       this.sound.start();
+      if (this.picker.isOpen) {
+        this.onPickerKey(e);
+        return;
+      }
       if (e.code === 'Escape' || (e.code === 'KeyP' && !this.panel.isOpen)) {
         this.panel.toggle();
         this.keyboard.releaseAll();
@@ -261,6 +284,7 @@ export class Game {
         KeyM: () => this.toggleMode(),
         KeyC: () => this.cycleView(),
         KeyX: () => this.keyboard.cutThrottle(),
+        KeyT: () => this.openPicker(),
         KeyH: () => this.help.classList.toggle('hidden'),
         KeyN: () => {
           this.sound.enabled = !this.sound.enabled;
@@ -275,6 +299,22 @@ export class Game {
         action();
       }
     });
+  }
+
+  /** Com a escolha de cenário aberta, H mostra os comandos por cima e qualquer tecla os esconde de novo. */
+  private onPickerKey(e: KeyboardEvent): void {
+    if (e.code === 'KeyH') {
+      this.help.classList.toggle('hidden');
+      return;
+    }
+    if (!this.help.classList.contains('hidden')) {
+      this.help.classList.add('hidden');
+      return;
+    }
+    const cmd = pickerCommand(e.code);
+    if (!cmd) return;
+    e.preventDefault();
+    this.picker.command(cmd);
   }
 
   private resize(): void {
@@ -310,6 +350,7 @@ export class Game {
   }
 
   private handlePadActions(reading: PadReading): void {
+    if (this.picker.isOpen) return;
     if (reading.actions.has('menu')) {
       this.panel.toggle();
       return;
@@ -334,7 +375,8 @@ export class Game {
     this.readInput(now, dt);
     this.panel.tick(now);
 
-    if (!this.panel.isOpen && this.world && !this.loadingName) {
+    const paused = this.panel.isOpen || this.picker.isOpen;
+    if (!paused && this.world && !this.loadingName) {
       this.accumulator += dt;
       let steps = 0;
       while (this.accumulator >= PHYSICS_DT && steps < MAX_STEPS_PER_FRAME) {
@@ -352,7 +394,7 @@ export class Game {
     if (this.drone.crashed && !this.wasCrashed) this.rumble(1, 0.6, 350);
     this.wasCrashed = this.drone.crashed;
 
-    const alpha = this.panel.isOpen ? 1 : this.accumulator / PHYSICS_DT;
+    const alpha = paused ? 1 : this.accumulator / PHYSICS_DT;
     this.renderPosition.lerpVectors(this.prevPosition, this.drone.position, alpha);
     this.renderOrientation.slerpQuaternions(this.prevOrientation, this.drone.orientation, alpha);
 
