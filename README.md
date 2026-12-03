@@ -1,8 +1,8 @@
 # FPV Bando: simulador de drone FPV
 
-Simulador de drone FPV freestyle num bando industrial (silos, chaminé, fábrica em ruínas),
-inspirado no vídeo [THE MEGA FPV LINE](https://www.youtube.com/shorts/YSL8-A-ah6Y).
-Foco desta primeira versão: **física e controles**.
+Simulador de drone FPV com seis cenários de treino, cada um com um circuito de gates cronometrado.
+O primeiro foi o bando industrial (silos, chaminé, fábrica em ruínas), inspirado no vídeo
+[THE MEGA FPV LINE](https://www.youtube.com/shorts/YSL8-A-ah6Y).
 
 ## Rodar
 
@@ -17,6 +17,23 @@ npm run deploy     # build + publica na Cloudflare (precisa de `npx wrangler log
 No ar em **https://fpv.edumoraes.dev.br**: um Worker da Cloudflare só com arquivos estáticos (o build em `dist/`),
 configurado em `wrangler.jsonc`. O `wrangler deploy` cria sozinho o registro DNS e o certificado do subdomínio.
 
+## Cenários
+
+O jogo abre na lista de cenários; durante o voo, `T` (ou `Back`/`Share` no controle) volta para ela, e o
+painel de configurações (`Esc`) também troca. Cada cenário carrega sob demanda e fica salvo como o último usado.
+
+| Cenário | Nível | Circuito | Treina |
+| --- | --- | --- | --- |
+| Campo de treino | Iniciante | plataformas de pouso em quatro alturas, slalom de bandeiras, gate no topo de uma torre, túnel de 18 m, anéis e paredes com janelas cada vez menores | pairar, pousar, curvas fechadas, aberturas pequenas |
+| Pista de corrida | Intermediário | 8 gates no estilo MultiGP: arcos, gate duplo, dive gate numa torre de 10 m, com arquibancadas e boxes | linha de corrida e constância |
+| Floresta | Avançado | trilha em laço na mata fechada: troncos para passar por baixo, anel de pedra, gruta num paredão, vãos entre árvores e pedras | voo de proximidade e mudanças rápidas de direção |
+| Cidade | Intermediário | 9 gates pelas ruas: pórticos de sinalização, por baixo e por cima de um viaduto, obra na pista, vão entre caminhões | esquinas e voo baixo entre obstáculos |
+| Pista de skate | Avançado | pirâmide, estrutura de madeira (vão de 2,6 × 1,7 m), half-pipe, bowl de 4 m e corredor de 3 m entre rampas | freestyle de proximidade e gaps apertados |
+| Bando industrial | Avançado | fábrica em ruínas, silos com frestas, chaminé, torre do elevador oca, caixa d'água | freestyle: mergulhos e voo por dentro de prédios |
+
+O gate branco é a largada: o cronômetro começa ao passar por ele armado, e o próximo gate pisca na cor
+verde. Os gates só contam no sentido do circuito. A melhor volta de cada cenário fica salva no navegador.
+
 ## Controles
 
 | Teclado (Mode 2)       |                                  |
@@ -27,7 +44,8 @@ configurado em `wrangler.jsonc`. O `wrangler deploy` cria sozinho o registro DNS
 | `←` `→` ou `J` `L`     | roll                             |
 | `X`                    | corta o acelerador               |
 | `Espaço`               | armar / desarmar                 |
-| `R`                    | recomeçar na plataforma          |
+| `R`                    | recomeçar do início              |
+| `T`                    | trocar de cenário                |
 | `M`                    | modo Acro ⇄ Angle                |
 | `C`                    | câmera FPV / perseguição / visada |
 | `Esc`                  | configurações                    |
@@ -36,10 +54,11 @@ configurado em `wrangler.jsonc`. O `wrangler deploy` cria sozinho o registro DNS
 **Gamepad** (Xbox e similares): stick esquerdo = só acelerador, direito = pitch + roll. Sem yaw no stick
 esquerdo: o eixo X dele não tem trava, e o polegar escorregando ao acelerar girava o drone sem querer. A curva
 sai do stick direito, com a curva coordenada (veja Física). Para voltar a ter yaw: `Esc` → Controle → Yaw → Eixo 0.
-`A` arma, `B` recomeça, `Y` modo, `X` câmera, `Start` configurações.
+`A` arma, `B` recomeça, `Y` modo, `X` câmera, `Back` cenário, `Start` configurações. Na lista de cenários,
+o stick direito ou o direcional escolhe, `A` confirma e `B` fecha.
 
 **DualShock 4 (PS4)**: reconhecido sozinho ao conectar (USB ou Bluetooth), com a mesma disposição.
-`✕` arma, `○` recomeça, `△` modo, `□` câmera, `Options` configurações, e vibra ao bater.
+`✕` arma, `○` recomeça, `△` modo, `□` câmera, `Share` cenário, `Options` configurações, e vibra ao bater.
 O acelerador fica no stick esquerdo, que volta para o meio (50%): para armar, segure-o embaixo e aperte `✕`.
 O jogo escolhe a predefinição conforme o layout que o navegador entrega: "standard" (Chrome/Chromium)
 ou o layout bruto do kernel Linux, em que os gatilhos L2/R2 ocupam os eixos 2 e 5. Um mapeamento
@@ -80,7 +99,9 @@ O jogo usa a entrada que foi mexida por último (teclado ou controle), ou a que 
   lateral do empuxo / velocidade). Inclinar com o stick direito e soltar já faz a curva, com o nariz
   seguindo a trajetória. Some parado, voando para trás, sem empuxo e de cabeça para baixo (o flip volta
   ao mesmo rumo). No rádio RC o yaw continua no stick esquerdo (Mode 2); no gamepad o esquerdo só acelera.
-- Colisão esfera × chão / caixas / cilindros, com restituição e atrito de Coulomb.
+- Colisão esfera × chão / caixas / cilindros / malha de triângulos (os modelos prontos colidem pela própria
+  malha, indexada numa grade de 4 m), com restituição e atrito de Coulomb. Um teste contínuo com a posição do
+  passo anterior impede atravessar paredes finas em alta velocidade.
   Impacto acima de 7 m/s derruba o drone (crash pode ser desligado nas configurações).
 
 Convenções: eixos do corpo +X direita, +Y topo, −Z frente; stick de pitch +1 = para frente (nariz para baixo).
@@ -91,8 +112,18 @@ Convenções: eixos do corpo +X direita, +Y topo, −Z frente; stick de pitch +1
 src/physics/   rates.ts (curva Betaflight), drone.ts (dinâmica + controlador), collision.ts
 src/input/     keyboard.ts (sticks virtuais), gamepad.ts (mapeamento, predefinições, detecção),
                controllers.ts (identifica o controle, nomes dos botões, escolhe o controle ativo)
-src/world/     world.ts (cenário + colisores), textures.ts (texturas procedurais)
-src/game/      game.ts (loop), cameraRig.ts, droneModel.ts, hud.ts, settingsPanel.ts, settings.ts, motorSound.ts
+src/world/     scenario.ts (montagem e descarte de um cenário), scenarios/ (um arquivo por cenário),
+               models.ts (carrega os GLB e instancia), builder.ts (geometria procedural + colisão),
+               gates.ts, environment.ts (céu, luz, chão), textures.ts (texturas procedurais)
+src/game/      game.ts (loop), course.ts (gates e voltas), scenarioPicker.ts, records.ts, gateMarker.ts,
+               cameraRig.ts, droneModel.ts, hud.ts, settingsPanel.ts, settings.ts, motorSound.ts
+public/models/ modelos 3D usados pelos cenários, um diretório por kit
 ```
 
-As configurações ficam salvas no `localStorage` do navegador.
+As configurações e os recordes ficam salvos no `localStorage` do navegador.
+
+## Créditos
+
+Os modelos 3D em `public/models/` são dos kits da [Kenney](https://kenney.nl) (Prototype, Nature, Racing,
+Space, City, Car e Mini Skate), em domínio público ([CC0](http://creativecommons.org/publicdomain/zero/1.0/));
+veja `public/models/LICENSE.txt`. Só os modelos que os cenários usam estão no repositório.
