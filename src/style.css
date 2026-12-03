@@ -20,7 +20,7 @@ canvas { display: block; }
 }
 .osd-tl { top: 18px; left: 22px; }
 .osd-tl.warn { color: #ffd24a; }
-.osd-tc { top: 18px; left: 50%; transform: translateX(-50%); }
+.osd-tc { top: 18px; left: 50%; transform: translateX(-50%); text-align: center; }
 .osd-tr { top: 18px; right: 22px; }
 .osd-bl { bottom: 22px; left: 22px; }
 .osd-br { bottom: 22px; right: 22px; font-size: 13px; opacity: 0.8; }

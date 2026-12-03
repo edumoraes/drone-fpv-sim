@@ -17,6 +17,8 @@ export interface Settings {
     keyboardSensitivity: number;
   };
   hud: { showSticks: boolean };
+  /** Cenário escolhido por último. */
+  world: { scenario: string };
 }
 
 /** Curva padrão do gamepad até a versão 1: o peso 85% limitava o flip a 420°/s. */
@@ -52,6 +54,9 @@ const MIGRATIONS: ((s: Settings) => void)[] = [
 
 export const SETTINGS_VERSION = MIGRATIONS.length + 1;
 
+/** Cenário de quem abre o jogo pela primeira vez. */
+export const DEFAULT_SCENARIO = 'bando';
+
 export const DEFAULT_SETTINGS: Settings = {
   version: SETTINGS_VERSION,
   flight: DEFAULT_FLIGHT,
@@ -59,6 +64,7 @@ export const DEFAULT_SETTINGS: Settings = {
   camera: { view: 'fpv', angleDeg: 30, fovDeg: 115 },
   input: { source: 'auto', preset: 'gamepad', mapping: GAMEPAD_PRESETS.gamepad, keyboardSensitivity: 0.8 },
   hud: { showSticks: true },
+  world: { scenario: DEFAULT_SCENARIO },
 };
 
 export const STORAGE_KEY = 'drone-fpv-sim:settings';

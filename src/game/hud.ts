@@ -1,5 +1,17 @@
 import type { Sticks } from '../physics/drone';
+import { formatLap } from './records';
 import type { CameraView } from './settings';
+
+/** Situação no circuito de gates do cenário. */
+export interface CourseHud {
+  /** Próximo gate (0 = largada/chegada). */
+  next: number;
+  count: number;
+  started: boolean;
+  /** Volta em andamento (s). */
+  current: number | null;
+  best: number | null;
+}
 
 export interface HudState {
   armed: boolean;
@@ -15,6 +27,7 @@ export interface HudState {
   fps: number;
   message: string;
   showSticks: boolean;
+  course: CourseHud | null;
 }
 
 const VIEW_LABEL: Record<CameraView, string> = { fpv: 'FPV', chase: 'CHASE', los: 'LOS' };
@@ -67,7 +80,8 @@ export class Hud {
     setText(this.mode, `${s.mode.toUpperCase()}  ${s.armed ? 'ARMED' : s.crashed ? 'CRASH' : 'DISARMED'}`);
     this.mode.classList.toggle('warn', !s.armed);
     const t = Math.floor(s.flightTime);
-    setText(this.timer, `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`);
+    const clock = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    setText(this.timer, s.course && s.course.count > 0 ? `${clock}\n${courseText(s.course)}` : clock);
     setText(this.info, `${VIEW_LABEL[s.view]}  ${Math.round(s.fps)} FPS`);
     this.crosshair.style.display = s.view === 'fpv' ? '' : 'none';
     setText(this.message, s.message);
@@ -85,4 +99,11 @@ export class Hud {
     pos(this.leftDot, s.sticks.yaw, s.sticks.throttle * 2 - 1);
     pos(this.rightDot, s.sticks.roll, s.sticks.pitch);
   }
+}
+
+function courseText(c: CourseHud): string {
+  const best = c.best === null ? '' : `\nMELHOR ${formatLap(c.best)}`;
+  if (!c.started) return `LARGADA: GATE BRANCO${best}`;
+  const gate = c.next === 0 ? 'CHEGADA' : `GATE ${c.next}/${c.count - 1}`;
+  return `${gate}  ${formatLap(c.current ?? 0)}${best}`;
 }

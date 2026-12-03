@@ -1,13 +1,19 @@
-import { ACESFilmicToneMapping, PCFShadowMap, Quaternion, Scene, Vector3, WebGLRenderer, type Object3D } from 'three';
+import { ACESFilmicToneMapping, PCFShadowMap, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
 import { controllerLayout, controllerName, pickPad, presetForNewPad, switchLabel, type ControllerLayout } from '../input/controllers';
 import { GAMEPAD_PRESETS, PadReader, type PadAction, type PadReading } from '../input/gamepad';
 import { KeyboardSticks } from '../input/keyboard';
+import { CollisionWorld } from '../physics/collision';
 import { DEFAULT_PARAMS, Drone, type Sticks } from '../physics/drone';
-import { buildWorld, type BuiltWorld } from '../world/world';
+import { ModelLibrary } from '../world/models';
+import { disposeWorld, type BuiltWorld } from '../world/scenario';
+import { scenarioById } from '../world/scenarios';
 import { CameraRig } from './cameraRig';
+import { CourseTracker, type CourseEvent } from './course';
 import { DroneModel } from './droneModel';
+import { GateMarker } from './gateMarker';
 import { Hud } from './hud';
 import { MotorSound } from './motorSound';
+import { formatLap, parseRecords, RECORDS_KEY, type LapRecords } from './records';
 import { DEFAULT_SETTINGS, loadSettings, serializeSettings, STORAGE_KEY, type CameraView, type Settings } from './settings';
 import { SettingsPanel } from './settingsPanel';
 
@@ -19,7 +25,18 @@ export class Game {
   readonly drone: Drone;
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly world: BuiltWorld;
+  private readonly library = new ModelLibrary();
+  /** Cenário em uso (null até o primeiro carregar). */
+  private world: BuiltWorld | null = null;
+  private scenarioId = '';
+  /** Nome do cenário carregando, para a mensagem na tela. */
+  private loadingName: string | null = null;
+  private loadToken = 0;
+  private course = new CourseTracker([]);
+  private readonly marker: GateMarker;
+  private records: LapRecords;
+  /** Tempo da simulação (s): a física anda em passos fixos e o cronômetro da volta usa este relógio. */
+  private simTime = 0;
   private readonly rig: CameraRig;
   private readonly model = new DroneModel();
   private readonly keyboard = new KeyboardSticks();
@@ -67,13 +84,14 @@ export class Game {
     this.renderer.toneMappingExposure = 1.0;
     container.appendChild(this.renderer.domElement);
 
-    this.world = buildWorld(this.scene, this.renderer.capabilities.getMaxAnisotropy());
     this.scene.add(this.model.group);
+    this.marker = new GateMarker(this.scene);
+    this.records = parseRecords(localStorage.getItem(RECORDS_KEY));
 
-    this.drone = new Drone({ ...DEFAULT_PARAMS }, this.settings.flight, this.world.collision);
+    this.drone = new Drone({ ...DEFAULT_PARAMS }, this.settings.flight, new CollisionWorld());
     this.padReader = new PadReader(this.settings.input.mapping);
     const c = this.settings.camera;
-    this.rig = new CameraRig(c.view, c.angleDeg, c.fovDeg, this.world.pilot);
+    this.rig = new CameraRig(c.view, c.angleDeg, c.fovDeg, new Vector3(3, 1.7, 6));
 
     this.hud = new Hud(container);
     this.help = container.querySelector<HTMLElement>('#help')!;
@@ -92,6 +110,47 @@ export class Game {
     this.resetDrone();
     this.bindEvents();
     this.resize();
+    void this.loadScenario(this.settings.world.scenario);
+  }
+
+  /**
+   * Monta o cenário (os modelos vêm da rede na primeira vez) e troca pelo atual quando fica pronto. Se outro
+   * for pedido no meio do caminho, só o último entra.
+   */
+  async loadScenario(id: string): Promise<void> {
+    const scenario = scenarioById(id);
+    const token = ++this.loadToken;
+    this.loadingName = scenario.name;
+    let world: BuiltWorld;
+    try {
+      world = await scenario.build({ anisotropy: this.renderer.capabilities.getMaxAnisotropy(), library: this.library });
+    } catch (error) {
+      console.error(error);
+      if (token === this.loadToken) {
+        this.loadingName = null;
+        this.flash(`Não deu para carregar ${scenario.name}`, 4000);
+      }
+      return;
+    }
+    if (token !== this.loadToken) return disposeWorld(world);
+
+    if (this.world) {
+      this.scene.remove(this.world.root);
+      disposeWorld(this.world);
+    }
+    this.world = world;
+    this.scenarioId = scenario.id;
+    this.scene.add(world.root);
+    this.scene.background = world.atmosphere.background;
+    this.scene.fog = world.atmosphere.fog;
+    this.drone.world = world.collision;
+    this.rig.pilot = world.pilot;
+    this.course = new CourseTracker(world.course, this.records[scenario.id] ?? null);
+    this.loadingName = null;
+    this.settings.world.scenario = scenario.id;
+    this.applySettings();
+    this.resetDrone();
+    this.flash(scenario.name);
   }
 
   start(): void {
@@ -112,8 +171,9 @@ export class Game {
   }
 
   private resetDrone(): void {
-    const { position, heading } = this.world.spawn;
+    const { position, heading } = this.world?.spawn ?? { position: new Vector3(0, DEFAULT_PARAMS.radius, 0), heading: 0 };
     this.drone.reset(position, heading);
+    this.course.reset();
     this.prevPosition.copy(this.drone.position);
     this.prevOrientation.copy(this.drone.orientation);
     this.keyboard.cutThrottle();
@@ -274,13 +334,15 @@ export class Game {
     this.readInput(now, dt);
     this.panel.tick(now);
 
-    if (!this.panel.isOpen) {
+    if (!this.panel.isOpen && this.world && !this.loadingName) {
       this.accumulator += dt;
       let steps = 0;
       while (this.accumulator >= PHYSICS_DT && steps < MAX_STEPS_PER_FRAME) {
         this.prevPosition.copy(this.drone.position);
         this.prevOrientation.copy(this.drone.orientation);
         this.drone.step(this.sticks, PHYSICS_DT);
+        if (this.drone.armed) this.onCourseEvents(this.course.update(this.prevPosition, this.drone.position, this.simTime, this.simTime + PHYSICS_DT));
+        this.simTime += PHYSICS_DT;
         this.accumulator -= PHYSICS_DT;
         steps++;
       }
@@ -298,7 +360,10 @@ export class Game {
     this.model.update(this.renderPosition, this.renderOrientation, thrustFraction, dt);
     this.model.group.visible = this.rig.view !== 'fpv';
     this.rig.update({ position: this.renderPosition, orientation: this.renderOrientation, heading: this.drone.heading() }, dt);
-    (this.scene.userData.sky as Object3D).position.copy(this.rig.camera.position);
+    this.world?.atmosphere.sky.position.copy(this.rig.camera.position);
+    const nextGate = this.course.gates[this.course.next] ?? null;
+    this.marker.show(this.drone.crashed ? null : nextGate, this.course.next === 0);
+    this.marker.update(now / 1000);
     this.sound.update(thrustFraction, this.drone.velocity.length(), this.drone.armed);
 
     this.hud.update({
@@ -315,6 +380,13 @@ export class Game {
       fps: this.fps,
       message: this.statusMessage(now),
       showSticks: this.settings.hud.showSticks,
+      course: {
+        next: this.course.next,
+        count: this.course.gates.length,
+        started: this.course.started,
+        current: this.course.currentLap(this.simTime),
+        best: this.course.bestLap,
+      },
     });
 
     this.renderer.render(this.scene, this.rig.camera);
@@ -328,7 +400,21 @@ export class Game {
       .catch(() => {});
   }
 
+  private onCourseEvents(events: CourseEvent[]): void {
+    for (const e of events) {
+      if (e.kind === 'start') this.flash('Valendo!', 1200);
+      if (e.kind === 'lap') {
+        this.flash(`Volta ${formatLap(e.time)}${e.best ? '  RECORDE!' : ''}`, 3000);
+        if (e.best) {
+          this.records[this.scenarioId] = e.time;
+          localStorage.setItem(RECORDS_KEY, JSON.stringify(this.records));
+        }
+      }
+    }
+  }
+
   private statusMessage(now: number): string {
+    if (this.loadingName) return `Carregando ${this.loadingName}…`;
     if (now < this.toastUntil) return this.toast;
     if (this.drone.crashed) return `CRASH! ${this.controlLabel('reset')} para recomeçar`;
     if (!this.drone.armed) return this.sticks.throttle > 0.1 ? this.armHint() : `DESARMADO: ${this.controlLabel('arm')} para armar`;
