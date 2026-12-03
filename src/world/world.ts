@@ -1,17 +1,10 @@
 import {
-  BackSide,
-  BoxGeometry,
-  BufferGeometry,
   Color,
   ConeGeometry,
   CylinderGeometry,
-  DirectionalLight,
-  Fog,
   Group,
-  HemisphereLight,
   IcosahedronGeometry,
   InstancedMesh,
-  Material,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -19,133 +12,14 @@ import {
   PlaneGeometry,
   Quaternion,
   Scene,
-  ShaderMaterial,
-  SphereGeometry,
   Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CollisionWorld } from '../physics/collision';
+import { Builder, windowGrid, withBreaches } from './builder';
+import { addDecal, addGround, addSkyAndLights, DAY, decalMaterial } from './environment';
 import { createTextures, seededRandom } from './textures';
 
-type V3 = [number, number, number];
-/** Abertura numa parede: intervalo [u0, u1] ao longo da parede e [y0, y1] na altura (coordenadas do mundo). */
-interface Opening {
-  u0: number;
-  u1: number;
-  y0: number;
-  y1: number;
-}
-
-const TILE = 4;
 const IDENTITY = new Quaternion();
-
-/** UV em coordenadas do mundo, para a textura continuar entre peças vizinhas. */
-function worldUV(g: BufferGeometry, tile: number): void {
-  const pos = g.attributes.position;
-  const nor = g.attributes.normal;
-  const uv = g.attributes.uv;
-  for (let i = 0; i < pos.count; i++) {
-    const nx = Math.abs(nor.getX(i));
-    const ny = Math.abs(nor.getY(i));
-    const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
-    if (nx > 0.5) uv.setXY(i, z / tile, y / tile);
-    else if (ny > 0.5) uv.setXY(i, x / tile, z / tile);
-    else uv.setXY(i, x / tile, y / tile);
-  }
-}
-
-/** Junta a geometria estática por material (poucas draw calls) e registra os colisores. */
-class Builder {
-  readonly collision = new CollisionWorld();
-  private readonly parts = new Map<Material, BufferGeometry[]>();
-
-  box(min: V3, max: V3, mat: Material, collide = true): void {
-    const size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
-    if (size.some((s) => s <= 1e-6)) return;
-    const g = new BoxGeometry(size[0], size[1], size[2]);
-    g.translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
-    worldUV(g, TILE);
-    this.add(mat, g);
-    if (collide) this.collision.addBox(new Vector3(...min), new Vector3(...max));
-  }
-
-  /** Cilindro vertical (pode ser cônico); o colisor usa o maior raio. */
-  cylinder(x: number, z: number, rBottom: number, rTop: number, y0: number, y1: number, mat: Material, collide = true, segments = 32): void {
-    const h = y1 - y0;
-    const g = new CylinderGeometry(rTop, rBottom, h, segments);
-    const uv = g.attributes.uv;
-    const circumference = Math.PI * (rTop + rBottom);
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * circumference) / TILE, (uv.getY(i) * h) / TILE);
-    g.translate(x, y0 + h / 2, z);
-    this.add(mat, g);
-    if (collide) this.collision.addCylinder(x, z, Math.max(rBottom, rTop), y0, y1);
-  }
-
-  /** Parede reta ao longo de X ou Z, de [u0, u1] e [y0, y1], com aberturas retangulares (janelas, portas, rombos). */
-  wall(axis: 'x' | 'z', fixed: number, u0: number, u1: number, y0: number, y1: number, t: number, openings: Opening[], mat: Material): void {
-    const cuts = [...new Set([u0, u1, ...openings.flatMap((o) => [o.u0, o.u1])])]
-      .filter((u) => u >= u0 && u <= u1)
-      .sort((a, b) => a - b);
-    for (let i = 0; i < cuts.length - 1; i++) {
-      const [a, b] = [cuts[i], cuts[i + 1]];
-      const mid = (a + b) / 2;
-      const holes = openings.filter((o) => o.u0 <= mid && o.u1 >= mid).sort((p, q) => p.y0 - q.y0);
-      let y = y0;
-      const piece = (ya: number, yb: number) =>
-        axis === 'x'
-          ? this.box([a, ya, fixed - t / 2], [b, yb, fixed + t / 2], mat)
-          : this.box([fixed - t / 2, ya, a], [fixed + t / 2, yb, b], mat);
-      for (const h of holes) {
-        if (h.y0 > y) piece(y, h.y0);
-        y = Math.max(y, h.y1);
-      }
-      if (y < y1) piece(y, y1);
-    }
-  }
-
-  /** Laje horizontal com um buraco retangular opcional [hx0, hx1, hz0, hz1]. */
-  slab(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, mat: Material, hole?: [number, number, number, number]): void {
-    if (!hole) return this.box([x0, y0, z0], [x1, y1, z1], mat);
-    const [hx0, hx1, hz0, hz1] = hole;
-    this.box([x0, y0, z0], [x1, y1, hz0], mat);
-    this.box([x0, y0, hz1], [x1, y1, z1], mat);
-    this.box([x0, y0, hz0], [hx0, y1, hz1], mat);
-    this.box([hx1, y0, hz0], [x1, y1, hz1], mat);
-  }
-
-  add(mat: Material, g: BufferGeometry): void {
-    const list = this.parts.get(mat) ?? [];
-    list.push(g);
-    this.parts.set(mat, list);
-  }
-
-  build(group: Group): void {
-    for (const [mat, geos] of this.parts) {
-      const mesh = new Mesh(mergeGeometries(geos, false)!, mat);
-      mesh.castShadow = mesh.receiveShadow = true;
-      group.add(mesh);
-      geos.forEach((g) => g.dispose());
-    }
-  }
-}
-
-/** Janelas centralizadas em vãos de `bay` metros, em cada andar. */
-function windowGrid(u0: number, u1: number, floors: number, floorH: number, bay = 5, width = 3, sill = 1.2, height = 2.6): Opening[] {
-  const out: Opening[] = [];
-  const n = Math.floor((u1 - u0) / bay);
-  const start = u0 + (u1 - u0 - n * bay) / 2;
-  for (let f = 0; f < floors; f++) {
-    for (let k = 0; k < n; k++) {
-      const c = start + bay / 2 + k * bay;
-      out.push({ u0: c - width / 2, u1: c + width / 2, y0: f * floorH + sill, y1: f * floorH + sill + height });
-    }
-  }
-  return out;
-}
-
-const overlaps = (a: Opening, b: Opening) => a.u0 < b.u1 && a.u1 > b.u0 && a.y0 < b.y1 && a.y1 > b.y0;
-/** Junta aberturas extras às janelas, removendo janelas que elas cobririam. */
-const withBreaches = (windows: Opening[], breaches: Opening[]) => [...windows.filter((w) => !breaches.some((b) => overlaps(w, b))), ...breaches];
 
 export interface BuiltWorld {
   collision: CollisionWorld;
@@ -175,8 +49,15 @@ export function buildWorld(scene: Scene, anisotropy: number): BuiltWorld {
   scene.add(root);
   const b = new Builder();
 
-  addSkyAndLights(scene);
-  addGround(root, tex);
+  const atmosphere = addSkyAndLights(root, DAY);
+  scene.background = atmosphere.background;
+  scene.fog = atmosphere.fog;
+  scene.userData.sky = atmosphere.sky;
+  addGround(root, tex.grass);
+  const decal = (x0: number, x1: number, z0: number, z1: number, mat: MeshStandardMaterial, tile: number) => addDecal(root, x0, x1, z0, z1, mat, tile);
+  decal(-95, 75, -125, -5, decalMaterial(tex.concrete, 0x9c988f), 6);
+  decal(-4, 4, -5, 36, decalMaterial(tex.dirt, 0xffffff), 5);
+  decal(12, 44, -16, 12, decalMaterial(tex.dirt, 0xffffff), 5);
 
   // --- Fábrica em ruínas: 3 andares com janelas, rombos e buracos nas lajes ---
   {
@@ -311,67 +192,6 @@ export function buildWorld(scene: Scene, anisotropy: number): BuiltWorld {
     spawn: { position: new Vector3(0, b.collision.groundHeight + 0.13, 30), heading: 0 },
     pilot: new Vector3(3, 1.7, 36),
   };
-}
-
-function addSkyAndLights(scene: Scene): void {
-  const horizon = new Color(0xd3e1ec);
-  scene.background = horizon;
-  scene.fog = new Fog(horizon, 220, 1100);
-
-  const sky = new Mesh(
-    new SphereGeometry(1800, 32, 16),
-    new ShaderMaterial({
-      side: BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: { top: { value: new Color(0x6c9fd6) }, bottom: { value: horizon } },
-      vertexShader: 'varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader:
-        'uniform vec3 top; uniform vec3 bottom; varying vec3 vPos; void main(){ float h = clamp(normalize(vPos).y * 1.8, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.8)), 1.0); }',
-    }),
-  );
-  sky.renderOrder = -1;
-  sky.frustumCulled = false;
-  scene.add(sky);
-  scene.userData.sky = sky;
-
-  scene.add(new HemisphereLight(0xdfeaf5, 0x5a5a40, 1.4));
-  const sun = new DirectionalLight(0xfff3e0, 2.6);
-  sun.position.set(120, 160, 60);
-  sun.target.position.set(-10, 0, -40);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
-  const s = sun.shadow.camera;
-  s.left = -170;
-  s.right = 170;
-  s.top = 170;
-  s.bottom = -170;
-  s.near = 10;
-  s.far = 500;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.6;
-  scene.add(sun, sun.target);
-}
-
-function addGround(root: Group, tex: ReturnType<typeof createTextures>): void {
-  const ground = new Mesh(new PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map: tex.grass, roughness: 1 }));
-  worldUV(ground.geometry, 6);
-  ground.receiveShadow = true;
-  root.add(ground);
-
-  const decal = (x0: number, x1: number, z0: number, z1: number, mat: MeshStandardMaterial, tile: number, order: number) => {
-    const g = new PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2);
-    g.translate((x0 + x1) / 2, 0.02 * order, (z0 + z1) / 2);
-    worldUV(g, tile);
-    const m = new Mesh(g, mat);
-    m.receiveShadow = true;
-    root.add(m);
-  };
-  const flat = (map: typeof tex.concrete, color: number, offset: number) =>
-    new MeshStandardMaterial({ map, color, roughness: 1, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset });
-  decal(-95, 75, -125, -5, flat(tex.concrete, 0x9c988f, -1), 6, 1);
-  decal(-4, 4, -5, 36, flat(tex.dirt, 0xffffff, -1), 5, 1);
-  decal(12, 44, -16, 12, flat(tex.dirt, 0xffffff, -1), 5, 1);
 }
 
 function addVegetation(root: Group, b: Builder): void {
