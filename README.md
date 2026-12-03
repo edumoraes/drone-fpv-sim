@@ -33,10 +33,12 @@ configurado em `wrangler.jsonc`. O `wrangler deploy` cria sozinho o registro DNS
 | `Esc`                  | configurações                    |
 | `H` / `N` / `F`        | ajuda / som / tela cheia         |
 
-**Gamepad** (Xbox e similares, Mode 2): stick esquerdo = acelerador + yaw, direito = pitch + roll.
+**Gamepad** (Xbox e similares): stick esquerdo = só acelerador, direito = pitch + roll. Sem yaw no stick
+esquerdo: o eixo X dele não tem trava, e o polegar escorregando ao acelerar girava o drone sem querer. A curva
+sai do stick direito, com a curva coordenada (veja Física). Para voltar a ter yaw: `Esc` → Controle → Yaw → Eixo 0.
 `A` arma, `B` recomeça, `Y` modo, `X` câmera, `Start` configurações.
 
-**DualShock 4 (PS4)**: reconhecido sozinho ao conectar (USB ou Bluetooth), com a mesma disposição Mode 2.
+**DualShock 4 (PS4)**: reconhecido sozinho ao conectar (USB ou Bluetooth), com a mesma disposição.
 `✕` arma, `○` recomeça, `△` modo, `□` câmera, `Options` configurações, e vibra ao bater.
 O acelerador fica no stick esquerdo, que volta para o meio (50%): para armar, segure-o embaixo e aperte `✕`.
 O jogo escolhe a predefinição conforme o layout que o navegador entrega: "standard" (Chrome/Chromium)
@@ -77,7 +79,7 @@ O jogo usa a entrada que foi mexida por último (teclado ou controle), ou a que 
   controlador soma um yaw em torno da vertical igual à taxa com que a trajetória faz a curva (aceleração
   lateral do empuxo / velocidade). Inclinar com o stick direito e soltar já faz a curva, com o nariz
   seguindo a trajetória. Some parado, voando para trás, sem empuxo e de cabeça para baixo (o flip volta
-  ao mesmo rumo). O yaw continua no stick esquerdo, como no Mode 2.
+  ao mesmo rumo). No rádio RC o yaw continua no stick esquerdo (Mode 2); no gamepad o esquerdo só acelera.
 - Colisão esfera × chão / caixas / cilindros, com restituição e atrito de Coulomb.
   Impacto acima de 7 m/s derruba o drone (crash pode ser desligado nas configurações).
 
