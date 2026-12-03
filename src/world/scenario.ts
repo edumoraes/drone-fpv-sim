@@ -60,9 +60,9 @@ export class Stage {
     return new MeshStandardMaterial({ roughness: 0.95, metalness: 0, ...o });
   }
 
-  /** Gate do circuito com moldura acolchoada, que colide. */
-  gate(g: Gate, mat: Material, bar = 0.2): Gate {
-    this.b.solid(gateFrame(g, bar), mat);
+  /** Gate do circuito com moldura acolchoada, que colide. `floor`: onde os postes se apoiam. */
+  gate(g: Gate, mat: Material, bar = 0.2, floor = 0): Gate {
+    this.b.solid(gateFrame(g, bar, floor), mat);
     this.course.push(g);
     return g;
   }

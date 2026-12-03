@@ -55,7 +55,7 @@ const MIGRATIONS: ((s: Settings) => void)[] = [
 export const SETTINGS_VERSION = MIGRATIONS.length + 1;
 
 /** Cenário de quem abre o jogo pela primeira vez. */
-export const DEFAULT_SCENARIO = 'bando';
+export const DEFAULT_SCENARIO = 'treino';
 
 export const DEFAULT_SETTINGS: Settings = {
   version: SETTINGS_VERSION,
