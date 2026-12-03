@@ -1,24 +1,9 @@
-import {
-  Color,
-  ConeGeometry,
-  CylinderGeometry,
-  Group,
-  IcosahedronGeometry,
-  InstancedMesh,
-  Matrix4,
-  Mesh,
-  MeshStandardMaterial,
-  Object3D,
-  PlaneGeometry,
-  Quaternion,
-  Vector3,
-} from 'three';
-import { Builder, windowGrid, withBreaches } from '../builder';
+import { ConeGeometry, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
+import { windowGrid, withBreaches } from '../builder';
 import { addDecal, addGround, DAY, decalMaterial } from '../environment';
+import type { Props } from '../models';
 import { Stage, type BuildContext, type BuiltWorld, type Scenario } from '../scenario';
 import { seededRandom } from '../textures';
-
-const IDENTITY = new Quaternion();
 
 export const bando: Scenario = {
   id: 'bando',
@@ -177,11 +162,24 @@ async function buildBando(ctx: BuildContext): Promise<BuiltWorld> {
   pad.receiveShadow = true;
   root.add(pad);
 
-  addVegetation(root, b);
+  addVegetation(stage.props);
   return stage.finish({ x: 0, z: 30, heading: 0 }, [3, 1.7, 36]);
 }
 
-function addVegetation(root: Group, b: Builder): void {
+const TREES = [
+  'nature/tree_default_dark',
+  'nature/tree_oak_dark',
+  'nature/tree_fat',
+  'nature/tree_pineTallA',
+  'nature/tree_detailed_dark',
+  'nature/tree_pineRoundA',
+  'nature/tree_oak_fall',
+];
+const SHRUBS = ['nature/plant_bushLarge', 'nature/plant_bush', 'nature/plant_bushDetailed', 'nature/grass_large'];
+const STONES = ['nature/rock_smallA', 'nature/rock_smallC', 'nature/rock_smallFlatA', 'nature/rock_smallG'];
+
+/** Mato em volta do bando: árvores (colidem pela malha), e arbustos e pedras soltos como referência de velocidade. */
+function addVegetation(props: Props): void {
   const rnd = seededRandom(42);
   const blocked = [
     [-100, -135, 80, 0],
@@ -191,54 +189,24 @@ function addVegetation(root: Group, b: Builder): void {
   ];
   const free = (x: number, z: number) => !blocked.some(([x0, z0, x1, z1]) => x > x0 - 4 && x < x1 + 4 && z > z0 - 4 && z < z1 + 4);
 
-  const trees: { x: number; z: number; trunk: number; crown: number; r: number }[] = [];
-  while (trees.length < 320) {
+  for (let placed = 0; placed < 320; ) {
     const x = (rnd() - 0.5) * 640;
     const z = (rnd() - 0.5) * 640 - 40;
     if (!free(x, z) || Math.hypot(x, z) < 25) continue;
-    trees.push({ x, z, trunk: 1.5 + rnd() * 2.5, crown: 5 + rnd() * 7, r: 1.8 + rnd() * 1.8 });
+    props.add(TREES[placed % TREES.length], { x, z, rot: rnd() * Math.PI * 2, scale: 6 + rnd() * 5 });
+    placed++;
   }
 
-  const trunkMesh = new InstancedMesh(new CylinderGeometry(0.18, 0.28, 1, 6).translate(0, 0.5, 0), new MeshStandardMaterial({ color: 0x4a3626, roughness: 1 }), trees.length);
-  const crownMesh = new InstancedMesh(new ConeGeometry(1, 1, 8).translate(0, 0.5, 0), new MeshStandardMaterial({ color: 0x2f5a2a, roughness: 1 }), trees.length);
-  const o = new Object3D();
-  const color = new Color();
-  trees.forEach((t, i) => {
-    o.position.set(t.x, 0, t.z);
-    o.rotation.y = rnd() * Math.PI;
-    o.scale.set(1, t.trunk + 0.5, 1);
-    o.updateMatrix();
-    trunkMesh.setMatrixAt(i, o.matrix);
-    o.position.y = t.trunk;
-    o.scale.set(t.r, t.crown, t.r);
-    o.updateMatrix();
-    crownMesh.setMatrixAt(i, o.matrix);
-    crownMesh.setColorAt(i, color.setHSL(0.27 + rnd() * 0.06, 0.35 + rnd() * 0.2, 0.2 + rnd() * 0.1));
-    b.collision.addCylinder(t.x, t.z, 0.3, 0, t.trunk);
-    b.collision.addCylinder(t.x, t.z, t.r * 0.6, t.trunk, t.trunk + t.crown * 0.85);
-  });
-  for (const m of [trunkMesh, crownMesh]) {
-    m.castShadow = m.receiveShadow = true;
-    root.add(m);
-  }
-
-  // Arbustos e pedras (sem colisão): referência de velocidade perto do chão.
-  const bushCount = 900;
-  const bushes = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), bushCount);
-  const m = new Matrix4();
-  for (let i = 0; i < bushCount; i++) {
+  for (let i = 0; i < 900; i++) {
     let x = 0;
     let z = 0;
     do {
       x = (rnd() - 0.5) * 500;
       z = (rnd() - 0.5) * 500 - 30;
     } while (!free(x, z) && rnd() < 0.85);
-    const s = 0.3 + rnd() * 0.8;
-    const rock = rnd() < 0.3;
-    m.compose(new Vector3(x, s * 0.15, z), IDENTITY, new Vector3(s * (1 + rnd() * 0.6), s * (rock ? 0.5 : 0.8), s * (1 + rnd() * 0.6)));
-    bushes.setMatrixAt(i, m);
-    bushes.setColorAt(i, rock ? color.setHSL(0.1, 0.04, 0.38 + rnd() * 0.12) : color.setHSL(0.24 + rnd() * 0.08, 0.45, 0.16 + rnd() * 0.08));
+    const stone = rnd() < 0.3;
+    const id = stone ? STONES[i % STONES.length] : SHRUBS[i % SHRUBS.length];
+    props.add(id, { x, z, rot: rnd() * Math.PI * 2, scale: (stone ? 2 : 3) + rnd() * 3, collide: false });
   }
-  bushes.receiveShadow = true;
-  root.add(bushes);
+  props.withoutShadow(...SHRUBS, ...STONES);
 }
