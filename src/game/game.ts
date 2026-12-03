@@ -14,7 +14,7 @@ import { GateMarker } from './gateMarker';
 import { Hud } from './hud';
 import { MotorSound } from './motorSound';
 import { formatLap, parseRecords, RECORDS_KEY, type LapRecords } from './records';
-import { pickerCommand, ScenarioPicker } from './scenarioPicker';
+import { pickerCommand, ScenarioPicker, StickStepper } from './scenarioPicker';
 import { DEFAULT_SETTINGS, loadSettings, serializeSettings, STORAGE_KEY, type CameraView, type Settings } from './settings';
 import { SettingsPanel } from './settingsPanel';
 
@@ -47,6 +47,7 @@ export class Game {
   private readonly hud: Hud;
   private readonly panel: SettingsPanel;
   private readonly picker: ScenarioPicker;
+  private readonly pickerStick = new StickStepper();
   private readonly help: HTMLElement;
   private readonly sound = new MotorSound();
   private settings: Settings;
@@ -350,7 +351,10 @@ export class Game {
   }
 
   private handlePadActions(reading: PadReading): void {
-    if (this.picker.isOpen) return;
+    if (this.picker.isOpen) {
+      this.onPickerPad(reading);
+      return;
+    }
     if (reading.actions.has('menu')) {
       this.panel.toggle();
       return;
@@ -363,8 +367,24 @@ export class Game {
       reset: () => this.resetDrone(),
       mode: () => this.toggleMode(),
       camera: () => this.cycleView(),
+      scenario: () => this.openPicker(),
     };
     for (const action of reading.actions) if (action !== 'menu') handlers[action]();
+  }
+
+  /** Controle com a lista de cenários aberta: stick ou direcional escolhe, armar confirma, recomeçar fecha. */
+  private onPickerPad(reading: PadReading): void {
+    const { pitch, roll } = reading.sticks;
+    let nav = Math.abs(pitch) > Math.abs(roll) ? -pitch : roll;
+    const pad = this.activePad;
+    if (pad?.mapping === 'standard') {
+      if (pad.buttons[12]?.pressed) nav = -1;
+      if (pad.buttons[13]?.pressed) nav = 1;
+    }
+    const step = this.pickerStick.update(nav);
+    if (step) this.picker.command({ kind: 'move', delta: step });
+    if (reading.arm === 'toggle' || reading.arm === 'arm') this.picker.command({ kind: 'confirm' });
+    else if (['scenario', 'reset', 'menu'].some((a) => reading.actions.has(a as PadAction))) this.picker.command({ kind: 'close' });
   }
 
   private frame(now: number): void {

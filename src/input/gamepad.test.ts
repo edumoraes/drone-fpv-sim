@@ -197,6 +197,25 @@ describe('ação de menu', () => {
   });
 });
 
+describe('ação de trocar de cenário', () => {
+  it('gamepad: Back (8) abre a escolha de cenário uma vez por aperto', () => {
+    const r = new PadReader(GP);
+    expect([...r.read(pad([0, 0, 0, 0], [8])).actions]).toEqual(['scenario']);
+    expect(r.read(pad([0, 0, 0, 0], [8])).actions.size).toBe(0);
+  });
+
+  it('DualShock 4: Share (8) nos dois layouts', () => {
+    for (const preset of ['dualshock4', 'dualshock4Raw'] as const) {
+      const r = new PadReader(linear(GAMEPAD_PRESETS[preset]));
+      expect([...r.read(pad([0, 1, -1, 0, 0, -1, 0, 0], [8])).actions]).toEqual(['scenario']);
+    }
+  });
+
+  it('rádio: nenhum botão de cenário por padrão', () => {
+    expect(RADIO.scenario.kind).toBe('none');
+  });
+});
+
 describe('stickCurve (roll/pitch/yaw)', () => {
   it('peso 1 e expo 0 é linear', () => {
     for (const x of [-1, -0.3, 0, 0.5, 1]) expect(stickCurve(x, { ...LINEAR_CURVE })).toBeCloseTo(x, 9);

@@ -40,6 +40,7 @@ const ACTIONS: { key: 'arm' | PadAction; label: string }[] = [
   { key: 'mode', label: 'Modo de voo' },
   { key: 'camera', label: 'Câmera' },
   { key: 'menu', label: 'Configurações' },
+  { key: 'scenario', label: 'Trocar de cenário' },
 ];
 
 const PRESET_OPTIONS: [PresetName | 'custom', string][] = [

@@ -39,6 +39,12 @@ describe('loadSettings', () => {
     expect(loadSettings(JSON.stringify(old)).input.mapping.menu).toEqual(DEFAULT_SETTINGS.input.mapping.menu);
   });
 
+  it('configurações salvas antes do botão de cenário existir ganham o da predefinição', () => {
+    const old = JSON.parse(JSON.stringify({ ...DEFAULT_SETTINGS, input: { ...DEFAULT_SETTINGS.input, preset: 'dualshock4', mapping: GAMEPAD_PRESETS.dualshock4 } }));
+    delete old.input.mapping.scenario;
+    expect(loadSettings(JSON.stringify(old)).input.mapping.scenario).toEqual(GAMEPAD_PRESETS.dualshock4.scenario);
+  });
+
   it('mapeamento salvo sem curva ganha a curva da própria predefinição', () => {
     const radio = JSON.parse(JSON.stringify({ input: { preset: 'radio', mapping: GAMEPAD_PRESETS.radio } }));
     delete radio.input.mapping.curve;

@@ -50,10 +50,12 @@ export interface GamepadMapping {
   camera: SwitchMap;
   /** Abre/fecha as configurações. */
   menu: SwitchMap;
+  /** Abre a escolha de cenário. */
+  scenario: SwitchMap;
 }
 
 export type ChannelName = 'throttle' | 'yaw' | 'pitch' | 'roll';
-export type PadAction = 'reset' | 'mode' | 'camera' | 'menu';
+export type PadAction = 'reset' | 'mode' | 'camera' | 'menu' | 'scenario';
 export type PresetName = 'gamepad' | 'dualshock4' | 'dualshock4Raw' | 'radio';
 
 const button = (index: number): SwitchMap => ({ kind: 'button', index });
@@ -79,6 +81,7 @@ export const GAMEPAD_PRESETS: Record<PresetName, GamepadMapping> = {
     mode: button(3),
     camera: button(2),
     menu: button(9),
+    scenario: button(8),
   },
   /**
    * DualShock 4 no layout "standard" (Chrome/Chromium e Firefox com remapeamento):
@@ -96,6 +99,7 @@ export const GAMEPAD_PRESETS: Record<PresetName, GamepadMapping> = {
     mode: button(3),
     camera: button(2),
     menu: button(9),
+    scenario: button(8),
   },
   /**
    * DualShock 4 com o layout bruto do kernel Linux (navegador sem remapeamento): os gatilhos L2/R2
@@ -113,6 +117,7 @@ export const GAMEPAD_PRESETS: Record<PresetName, GamepadMapping> = {
     mode: button(2),
     camera: button(3),
     menu: button(9),
+    scenario: button(8),
   },
   /** Rádio EdgeTX/OpenTX como joystick USB, canais AETR + chave de armar no CH5. */
   radio: {
@@ -127,6 +132,7 @@ export const GAMEPAD_PRESETS: Record<PresetName, GamepadMapping> = {
     mode: NONE,
     camera: NONE,
     menu: NONE,
+    scenario: NONE,
   },
 };
 
@@ -208,7 +214,7 @@ export class PadReader {
   read(pad: PadSnapshot): PadReading {
     const m = this.mapping;
     const actions = new Set<PadAction>();
-    for (const action of ['reset', 'mode', 'camera', 'menu'] as const) {
+    for (const action of ['reset', 'mode', 'camera', 'menu', 'scenario'] as const) {
       if (this.edge(action, switchOn(pad, m[action])) === 'rise') actions.add(action);
     }
 

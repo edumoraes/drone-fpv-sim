@@ -73,7 +73,8 @@ export class ScenarioPicker {
     const foot = h('p', 'picker-foot');
     foot.innerHTML =
       `<kbd>↑</kbd> <kbd>↓</kbd> escolhe · <kbd>Enter</kbd> voa · <kbd>1</kbd>–<kbd>${n}</kbd> direto · ` +
-      `<kbd>Esc</kbd> fecha · <kbd>H</kbd> comandos · durante o voo, <kbd>T</kbd> volta aqui`;
+      `<kbd>Esc</kbd> fecha · <kbd>H</kbd> comandos · durante o voo, <kbd>T</kbd> volta aqui<br>` +
+      `No controle: stick ou direcional escolhe, <kbd>A</kbd>/<kbd>✕</kbd> voa, <kbd>B</kbd>/<kbd>○</kbd> fecha, <kbd>Back</kbd>/<kbd>Share</kbd> volta aqui`;
     const head = h('div', 'picker-head', h('h1', '', 'FPV Bando'), h('p', '', 'Escolha onde voar'));
     this.root = h('div', 'picker-backdrop', h('div', 'picker', head, this.list, foot));
     this.root.style.display = 'none';
