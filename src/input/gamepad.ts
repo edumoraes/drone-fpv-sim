@@ -1,9 +1,12 @@
 import type { Sticks } from '../physics/drone';
 
 export interface AxisMap {
+  /** Índice do eixo no controle, ou NO_AXIS para o canal ficar sempre no centro. */
   axis: number;
   invert: boolean;
 }
+
+export const NO_AXIS = -1;
 
 /** Algo que liga/desliga: um botão, ou um eixo usado como chave (ligado acima de 0.5). */
 export interface SwitchMap {
@@ -56,11 +59,17 @@ export type PresetName = 'gamepad' | 'dualshock4' | 'dualshock4Raw' | 'radio';
 const button = (index: number): SwitchMap => ({ kind: 'button', index });
 const NONE: SwitchMap = { kind: 'none', index: 0 };
 
+/**
+ * No gamepad o stick esquerdo só acelera: o eixo X dele não tem trava, e o polegar desviando ao acelerar
+ * girava o drone sem querer. A curva sai do stick direito, com a curva coordenada do controlador de voo.
+ */
+const NO_YAW: AxisMap = { axis: NO_AXIS, invert: false };
+
 export const GAMEPAD_PRESETS: Record<PresetName, GamepadMapping> = {
-  /** Controle padrão (Xbox/PlayStation) no Mode 2: acelerador no stick esquerdo com mola (meio = 50%). */
+  /** Controle padrão (Xbox/PlayStation): acelerador no stick esquerdo com mola (meio = hover), pitch/roll no direito. */
   gamepad: {
     throttle: { axis: 1, invert: true },
-    yaw: { axis: 0, invert: false },
+    yaw: { ...NO_YAW },
     roll: { axis: 2, invert: false },
     pitch: { axis: 3, invert: true },
     deadband: 0.05,
@@ -77,7 +86,7 @@ export const GAMEPAD_PRESETS: Record<PresetName, GamepadMapping> = {
    */
   dualshock4: {
     throttle: { axis: 1, invert: true },
-    yaw: { axis: 0, invert: false },
+    yaw: { ...NO_YAW },
     roll: { axis: 2, invert: false },
     pitch: { axis: 3, invert: true },
     deadband: 0.06,
@@ -94,7 +103,7 @@ export const GAMEPAD_PRESETS: Record<PresetName, GamepadMapping> = {
    */
   dualshock4Raw: {
     throttle: { axis: 1, invert: true },
-    yaw: { axis: 0, invert: false },
+    yaw: { ...NO_YAW },
     roll: { axis: 3, invert: false },
     pitch: { axis: 4, invert: true },
     deadband: 0.06,
@@ -147,6 +156,7 @@ export function throttleCurve(t: number, c: StickCurve): number {
 }
 
 function readChannel(pad: PadSnapshot, map: AxisMap): number {
+  if (map.axis === NO_AXIS) return 0;
   const raw = pad.axes[map.axis] ?? 0;
   return Math.max(-1, Math.min(1, map.invert ? -raw : raw));
 }

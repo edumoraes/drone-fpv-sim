@@ -77,6 +77,22 @@ describe('loadSettings', () => {
     expect(loadSettings(JSON.stringify({ version: SETTINGS_VERSION, camera: { angleDeg: 25 } })).camera.angleDeg).toBe(25);
   });
 
+  it('gamepad e DualShock 4 salvos com yaw no stick esquerdo passam a ter só o acelerador nele', () => {
+    for (const preset of ['gamepad', 'dualshock4', 'dualshock4Raw'] as const) {
+      const mapping = { ...GAMEPAD_PRESETS[preset], yaw: { axis: 0, invert: false } };
+      const s = loadSettings(JSON.stringify({ version: 3, input: { preset, mapping } }));
+      expect(s.input.mapping.yaw).toEqual(GAMEPAD_PRESETS[preset].yaw);
+    }
+  });
+
+  it('rádio RC e mapeamento personalizado continuam com o yaw salvo', () => {
+    const radio = loadSettings(JSON.stringify({ version: 3, input: { preset: 'radio', mapping: GAMEPAD_PRESETS.radio } }));
+    expect(radio.input.mapping.yaw).toEqual({ axis: 3, invert: false });
+    const mapping = { ...GAMEPAD_PRESETS.gamepad, yaw: { axis: 0, invert: false } };
+    const custom = loadSettings(JSON.stringify({ version: 3, input: { preset: 'custom', mapping } }));
+    expect(custom.input.mapping.yaw).toEqual({ axis: 0, invert: false });
+  });
+
   it('versão salva inválida não quebra o carregamento', () => {
     for (const version of [0, -3, 1.5, 999]) {
       expect(loadSettings(JSON.stringify({ version, camera: { fovDeg: 100 } })).camera.fovDeg).toBe(100);

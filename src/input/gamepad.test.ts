@@ -4,6 +4,7 @@ import {
   detectMovedAxis,
   GAMEPAD_PRESETS,
   LINEAR_CURVE,
+  NO_AXIS,
   PadReader,
   stickCurve,
   sticksFromPad,
@@ -54,8 +55,17 @@ describe('sticksFromPad - gamepad padrão (Mode 2)', () => {
     expect(s.pitch).toBeCloseTo(1, 9);
   });
 
-  it('stick esquerdo horizontal controla o yaw', () => {
-    expect(sticksFromPad(pad([-1, 0, 0, 0]), GP).yaw).toBeCloseTo(-1, 9);
+  it('stick esquerdo só acelera: mexer para os lados não gira o drone', () => {
+    for (const preset of ['gamepad', 'dualshock4'] as const) {
+      expect(sticksFromPad(pad([-1, 0, 0, 0]), GAMEPAD_PRESETS[preset]).yaw).toBe(0);
+      expect(sticksFromPad(pad([0.6, -0.8, 0, 0]), GAMEPAD_PRESETS[preset]).yaw).toBe(0);
+    }
+    expect(sticksFromPad(pad([-1, 0, 0, 0, 0, 0]), GAMEPAD_PRESETS.dualshock4Raw).yaw).toBe(0);
+  });
+
+  it('canal sem eixo fica no centro', () => {
+    const m = { ...GP, roll: { axis: NO_AXIS, invert: false } };
+    expect(sticksFromPad(pad([1, 1, 1, 1]), m).roll).toBe(0);
   });
 
   it('eixo inexistente vale zero', () => {
@@ -138,9 +148,9 @@ describe('predefinições do DualShock 4', () => {
     return [...r.read(pad(axes, pressed, 18)).actions];
   };
 
-  it('layout padrão (Chrome): Mode 2 nos dois sticks', () => {
+  it('layout padrão (Chrome): acelerador no esquerdo, pitch e roll no direito', () => {
     const s = sticksFromPad(pad([0.5, -1, 1, -1]), DS4);
-    expect(s.yaw).toBeGreaterThan(0.4);
+    expect(s.yaw).toBe(0);
     expect(s.throttle).toBe(1);
     expect(s.roll).toBeCloseTo(1, 9);
     expect(s.pitch).toBeCloseTo(1, 9);

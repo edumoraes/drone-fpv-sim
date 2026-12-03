@@ -41,6 +41,13 @@ const MIGRATIONS: ((s: Settings) => void)[] = [
   (s) => {
     if (s.camera.angleDeg === 25) s.camera.angleDeg = 30;
   },
+  // 3 → 4: no gamepad o stick esquerdo só acelera (sem yaw). O rádio e o mapeamento personalizado ficam.
+  (s) => {
+    const { preset, mapping } = s.input;
+    if (preset === 'gamepad' || preset === 'dualshock4' || preset === 'dualshock4Raw') {
+      mapping.yaw = { ...GAMEPAD_PRESETS[preset].yaw };
+    }
+  },
 ];
 
 export const SETTINGS_VERSION = MIGRATIONS.length + 1;

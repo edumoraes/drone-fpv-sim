@@ -2,6 +2,7 @@ import { controllerLayout, controllerName, switchLabel, type ControllerLayout } 
 import {
   detectMovedAxis,
   GAMEPAD_PRESETS,
+  NO_AXIS,
   sticksFromPad,
   type ChannelName,
   type PadAction,
@@ -25,6 +26,12 @@ const CHANNELS: { key: ChannelName; label: string; hint: string }[] = [
   { key: 'yaw', label: 'Yaw', hint: 'yaw para a DIREITA' },
   { key: 'pitch', label: 'Pitch', hint: 'pitch para FRENTE' },
   { key: 'roll', label: 'Roll', hint: 'roll para a DIREITA' },
+];
+
+/** Eixos que um canal pode usar: nenhum (fica no centro) ou um dos 16 primeiros do controle. */
+const AXIS_OPTIONS: [string, string][] = [
+  [String(NO_AXIS), 'Nenhum'],
+  ...Array.from({ length: 16 }, (_, i): [string, string] => [String(i), `Eixo ${i}`]),
 ];
 
 const ACTIONS: { key: 'arm' | PadAction; label: string }[] = [
@@ -250,8 +257,8 @@ export class SettingsPanel {
       chTable.append(
         h('tr', {},
           h('td', {}, ch.label),
-          h('td', {}, this.number(map.axis, 0, 15, 1, (v) => {
-            map.axis = v;
+          h('td', {}, this.select(AXIS_OPTIONS, String(map.axis), (v) => {
+            map.axis = Number(v);
             this.changed(true);
           })),
           h('td', {}, this.checkbox(map.invert, (v) => {
