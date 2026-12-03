@@ -1,4 +1,4 @@
-import { Box3, BufferGeometry, Euler, Group, InstancedMesh, Material, Matrix4, Mesh, Quaternion, Vector3, type Object3D } from 'three';
+import { Box3, BufferGeometry, Euler, Group, InstancedMesh, Material, Matrix4, Mesh, Quaternion, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/collision';
@@ -60,6 +60,16 @@ function commonAttributes(geos: BufferGeometry[]): void {
   });
 }
 
+/**
+ * Os kits sem textura (natureza, corrida, espaço) gravam as cores em sRGB no campo que o glTF diz ser linear:
+ * no three.js ficam pálidas. Alguns ainda saem com metallicFactor 1, e metal sem mapa de ambiente fica preto.
+ */
+function fixKenneyMaterial(m: MeshStandardMaterial): void {
+  if (!m.isMeshStandardMaterial) return;
+  m.metalness = 0;
+  if (!m.map) m.color.convertSRGBToLinear();
+}
+
 function toModel(id: string, root: Object3D): Model {
   root.updateMatrixWorld(true);
   const byMaterial = new Map<Material, BufferGeometry[]>();
@@ -67,6 +77,7 @@ function toModel(id: string, root: Object3D): Model {
     const mesh = o as Mesh;
     if (!mesh.isMesh) return;
     const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    if (!material.userData[SHARED]) fixKenneyMaterial(material as MeshStandardMaterial);
     const g = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
     g.morphAttributes = {};
     const list = byMaterial.get(material) ?? [];
